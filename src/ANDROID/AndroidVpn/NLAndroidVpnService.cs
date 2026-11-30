@@ -113,7 +113,7 @@ public sealed class NLAndroidVpnService : VpnService
         if (intent?.Action == StopAction) { Stop(this); CloseRun(); StopSelf(); return StartCommandResult.NotSticky; }
         if (intent?.Action != StartAction) { StopSelf(startId); return StartCommandResult.NotSticky; }
         long requested = intent.GetLongExtra("epoch", -1);
-        if (requested != Interlocked.Read(ref _requestedEpoch)) { StopSelf(startId); return StartCommandResult.NotSticky; }
+        if (requested != Interlocked.Read(ref _requestedEpoch)) { StopForegroundEarly(startId); return StartCommandResult.NotSticky; }
         lock (_gate)
         {
             if (_run is not null)
@@ -123,12 +123,16 @@ public sealed class NLAndroidVpnService : VpnService
                     _epoch = requested;
                     CloseRun();
                     SetStatus("La VPN anterior se está cerrando. Vuelve a iniciar en un momento.", false);
-                    StopSelf();
+                    StopForegroundEarly();
+                }
+                else
+                {
+                    try { StartForeground(NotificationId, BuildNotification()); } catch { }
                 }
                 return StartCommandResult.NotSticky;
             }
             _epoch = requested;
-            if (Prepare(this) is not null) { SetStatus("Autoriza la VPN desde NOVORA antes de iniciar.", false); StopSelf(); return StartCommandResult.NotSticky; }
+            if (Prepare(this) is not null) { SetStatus("Autoriza la VPN desde NOVORA antes de iniciar.", false); StopForegroundEarly(); return StartCommandResult.NotSticky; }
             var run = new CancellationTokenSource();
             _run = run;
             SetStatus(_activeTransport == "USB" ? "Preparando Internet USB. Esperando LinkEngine en PC…" :
@@ -140,12 +144,22 @@ public sealed class NLAndroidVpnService : VpnService
             }
             catch (Exception)
             {
+                if (ReferenceEquals(_run, run)) _run = null;
                 run.Cancel(); run.Dispose();
                 SetStatus("Android no permitió iniciar el servicio VPN. Revisa sus permisos y vuelve a intentar.", false);
-                StopSelf();
+                StopForegroundEarly();
             }
         }
         return StartCommandResult.NotSticky;
+    }
+    private void StopForegroundEarly(int? startId = null)
+    {
+        // Android 12+ mata el proceso con ForegroundServiceDidNotStartInTimeException si
+        // StartForegroundService termina sin invocar StartForeground antes de StopSelf.
+        try { StartForeground(NotificationId, BuildNotification()); } catch { }
+        try { StopForeground(StopForegroundFlags.Remove); } catch { }
+        if (startId.HasValue) StopSelf(startId.Value);
+        else StopSelf();
     }
     private Notification BuildNotification()
     {
@@ -402,8 +416,11 @@ public sealed class NLAndroidVpnService : VpnService
                 if (_wake is not null)
                     foreach (var descriptor in _wake) { try { Os.Close(descriptor); } catch { } descriptor.Dispose(); }
                 _wake = null;
+                _wakeSent = false;
                 _tun = null;
                 _dataStream = null;
+                if (ReferenceEquals(_run, run))
+                    _run = null;
             }
             run.Dispose();
             SetStatus(terminal, false);
@@ -424,12 +441,30 @@ public sealed class NLAndroidVpnService : VpnService
             _monitorRun = run;
             Volatile.Write(ref _monitorSample, null);
             string sessionId = Guid.NewGuid().ToString("N");
-            string path = Path.Combine(context.FilesDir!.AbsolutePath!,
+            string dir = context.FilesDir!.AbsolutePath!;
+            PruneOldMonitorLogs(dir, keepLatest: 2);
+            string path = Path.Combine(dir,
                 $"linkengine-monitor-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{sessionId}.jsonl");
-            _ = Task.Run(() => RecordMonitorAsync(path, sessionId, run.Token));
+            _ = Task.Run(() => RecordMonitorAsync(path, sessionId, run));
             MonitorChanged?.Invoke(null, EventArgs.Empty);
             return true;
         }
+    }
+
+    private static void PruneOldMonitorLogs(string dir, int keepLatest)
+    {
+        try
+        {
+            FileInfo[] logs = new DirectoryInfo(dir)
+                .GetFiles("linkengine-monitor-*.jsonl")
+                .OrderByDescending(f => f.LastWriteTimeUtc)
+                .ToArray();
+            for (int i = keepLatest; i < logs.Length; i++)
+            {
+                try { logs[i].Delete(); } catch { }
+            }
+        }
+        catch { }
     }
 
     public static void StopMonitor()
@@ -440,12 +475,14 @@ public sealed class NLAndroidVpnService : VpnService
             run = _monitorRun;
             _monitorRun = null;
         }
-        run?.Cancel();
+        try { run?.Cancel(); } catch (ObjectDisposedException) { }
         MonitorChanged?.Invoke(null, EventArgs.Empty);
     }
 
-    private static async Task RecordMonitorAsync(string path, string sessionId, CancellationToken token)
+    private static async Task RecordMonitorAsync(string path, string sessionId, CancellationTokenSource run)
     {
+        const long MaxMonitorFileBytes = 1024 * 1024;
+        CancellationToken token = run.Token;
         long lastTx = Interlocked.Read(ref _vpnTxBytes);
         long lastRx = Interlocked.Read(ref _vpnRxBytes);
         long previousTicks = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -470,8 +507,11 @@ public sealed class NLAndroidVpnService : VpnService
                     Interlocked.Read(ref _vpnRxPackets), sessionId);
                 lastTx = tx;
                 lastRx = rx;
-                await writer.WriteLineAsync(JsonSerializer.Serialize(sample));
-                await writer.FlushAsync(token);
+                if (file.Length < MaxMonitorFileBytes)
+                {
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(sample));
+                    await writer.FlushAsync(token);
+                }
                 Volatile.Write(ref _monitorSample, sample);
                 MonitorChanged?.Invoke(null, EventArgs.Empty);
             }
@@ -481,6 +521,15 @@ public sealed class NLAndroidVpnService : VpnService
         {
             Android.Util.Log.Error("NOVORA-VPN", "Monitor LE: " + ex.Message);
             StopMonitor();
+        }
+        finally
+        {
+            lock (MonitorGate)
+            {
+                if (ReferenceEquals(_monitorRun, run))
+                    _monitorRun = null;
+            }
+            run.Dispose();
         }
     }
     public static void Start(Context context, NLControlLinkOffer offer)

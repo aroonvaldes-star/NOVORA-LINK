@@ -89,6 +89,7 @@ internal sealed class LinuxControlHost : IAsyncDisposable, IAutoConnectTarget
         _adbTracker = new AdbDeviceTracker();
         _autoConnector = new LinuxAutoConnector(this, () => _adbTracker?.Devices, GetLanCandidates);
         _adbTracker.Changed += _autoConnector.Signal;
+        _adbTracker.Changed += OnAdbTrackerChanged;
         _autoConnector.Changed += OnAutoConnectChanged;
         _autoConnector.Notice += OnAutoConnectNotice;
         _adbTracker.Start();
@@ -96,8 +97,10 @@ internal sealed class LinuxControlHost : IAsyncDisposable, IAutoConnectTarget
     }
 
     public event EventHandler? ConnectionChanged;
+    public event EventHandler? AdbDevicesChanged;
     public event EventHandler<(string Message, bool Warning)>? ConnectionNotice;
     private void OnAutoConnectChanged() => ConnectionChanged?.Invoke(this, EventArgs.Empty);
+    private void OnAdbTrackerChanged() => AdbDevicesChanged?.Invoke(this, EventArgs.Empty);
     private void OnAutoConnectNotice(string message, bool warning) => ConnectionNotice?.Invoke(this, (message, warning));
 
     public static IReadOnlyList<LanCandidate> GetLanCandidates() =>

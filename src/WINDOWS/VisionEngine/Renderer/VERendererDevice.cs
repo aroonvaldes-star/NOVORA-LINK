@@ -194,7 +194,13 @@ public sealed class VERendererDevice : IDisposable
     public void PumpEventsVE()
     {
         if (_libraryVE != IntPtr.Zero)
-            _pumpEventsVE?.Invoke();
+        {
+            lock (SdlSharedGate.Gate)
+            {
+                if (_libraryVE != IntPtr.Zero)
+                    _pumpEventsVE?.Invoke();
+            }
+        }
     }
 
     public void PresentVE(IntPtr texture, VERendererRect destination, int rotationDegrees)

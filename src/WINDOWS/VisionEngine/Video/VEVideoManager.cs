@@ -343,16 +343,28 @@ public sealed class VEVideoManager : IAsyncDisposable
             _runTaskVE = null;
 
             // Los VEVideoFrame clonados usan av_frame_free. El renderer debe
-            // drenar/liberar su cola antes de descargar libavutil.
-            if (_rendererVE is not null &&
-                !preserveRendererVE)
+            // drenar/liberar su cola antes de disponer el decoder.
+            if (_rendererVE is not null)
             {
-                try
+                if (!preserveRendererVE)
                 {
-                    await _rendererVE.StopAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await _rendererVE.StopAsync().ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                    }
                 }
-                catch
+                else
                 {
+                    try
+                    {
+                        _rendererVE.DrainPendingFramesVE();
+                    }
+                    catch
+                    {
+                    }
                 }
             }
 

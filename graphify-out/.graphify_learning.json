@@ -1,0 +1,336 @@
+{
+  "generated_at": "2026-11-28T07:41:10.080831+00:00",
+  "nodes": {
+    "src_android_androidui_nlandroiduiactivity_novora_androidui_nlandroiduiactivity": {
+      "code_fingerprint": "d508dda4b1c333a523193459025297af62149fcdd7339b0a4a76b27c03b75474",
+      "label": "NLAndroidUIActivity",
+      "last": "2026-11-28T07:34:33.622797+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:34:33.622797+00:00",
+          "outcome": "useful",
+          "q": "Compare LinuxControlHost + MainWindow vs Windows NLUIWindowMain and trace the domain bridge to Android NLAndroidUIActivity"
+        }
+      ],
+      "score": 0.999893986,
+      "source_file": "src/ANDROID/AndroidUI/NLAndroidUIActivity.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_android_androidvideo_nlandroidcontrolaccessibilityservice_novora_androidvideo_nlandroidcontrolaccessibilityservice": {
+      "code_fingerprint": "747e6a012aa0090d650a4ba347bc4d7e3a7419629864063712009d67aaecdaa9",
+      "label": "NLAndroidControlAccessibilityService",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/ANDROID/AndroidVideo/NLAndroidControlAccessibilityService.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_android_androidvideo_nlandroidvideoservice_novora_androidvideo_nlandroidvideoservice": {
+      "code_fingerprint": "6334191544f58a36dcd6ad33ce6891dc8732fb14fc1d9d3bc7e3ac5d39b62a41",
+      "label": "NLAndroidVideoService",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/ANDROID/AndroidVideo/NLAndroidVideoService.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_android_androidvpn_nlandroidvpnservice_novora_androidvpn_nlandroidvpnservice": {
+      "code_fingerprint": "977d8a9be53778618dcd90e5bd136931290a0dedc4cbb54df1ba87ad29f80528",
+      "label": "NLAndroidVpnService",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/ANDROID/AndroidVpn/NLAndroidVpnService.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_linux_control_linuxcontrolhost_novora_linux_control_linuxcontrolhost": {
+      "code_fingerprint": "b52ad870b3f3d3abf13122ea4b182a9f26a8600783b395a1a5d826100968fa08",
+      "label": "LinuxControlHost",
+      "last": "2026-11-28T07:34:33.622797+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:34:33.622797+00:00",
+          "outcome": "useful",
+          "q": "Compare LinuxControlHost + MainWindow vs Windows NLUIWindowMain and trace the domain bridge to Android NLAndroidUIActivity"
+        },
+        {
+          "date": "2026-11-28T07:30:20.676461+00:00",
+          "outcome": "useful",
+          "q": "Why does NLUIWindowMain act as the central bridge (betweenness 0.179) connecting VECoreEngine, LERuntimeSession, ExInCoreEngine, NLControlTrustServer, NLStreamingService, and NLDiscoveryADBTrackDevices?"
+        }
+      ],
+      "score": 1.999720338,
+      "source_file": "src/LINUX/Control/LinuxControlHost.cs",
+      "status": "preferred",
+      "uses": 2
+    },
+    "src_linux_control_linuxcontrolserver_novora_linux_control_linuxcontrolserver": {
+      "code_fingerprint": "f2ae621f0eb515fbd65c89d8757576ae30518cc0ceca3e35a4534c62cdd0a530",
+      "label": "LinuxControlServer",
+      "last": "2026-11-28T07:34:33.622797+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:34:33.622797+00:00",
+          "outcome": "useful",
+          "q": "Compare LinuxControlHost + MainWindow vs Windows NLUIWindowMain and trace the domain bridge to Android NLAndroidUIActivity"
+        }
+      ],
+      "score": 0.999893986,
+      "source_file": "src/LINUX/Control/LinuxControlServer.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_linux_control_linuxlinkrelay_novora_linux_control_linuxlinkrelay": {
+      "code_fingerprint": "c1c0ade4afb68d76b791f64dab5111a8d1cd633bea2054cd12f1ea7b41544d17",
+      "label": "LinuxLinkRelay",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/LINUX/Control/LinuxLinkRelay.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_linux_mainwindow_connection_novora_linux_mainwindow": {
+      "code_fingerprint": "2f6702b88368fc638c133e18c0c4d16ed30ade4a5a7de83e511c1686f16a70f9",
+      "label": "MainWindow",
+      "last": "2026-11-28T07:34:33.622797+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:34:33.622797+00:00",
+          "outcome": "useful",
+          "q": "Compare LinuxControlHost + MainWindow vs Windows NLUIWindowMain and trace the domain bridge to Android NLAndroidUIActivity"
+        },
+        {
+          "date": "2026-11-28T07:30:20.676461+00:00",
+          "outcome": "useful",
+          "q": "Why does NLUIWindowMain act as the central bridge (betweenness 0.179) connecting VECoreEngine, LERuntimeSession, ExInCoreEngine, NLControlTrustServer, NLStreamingService, and NLDiscoveryADBTrackDevices?"
+        }
+      ],
+      "score": 1.999720338,
+      "source_file": "src/LINUX/MainWindow.Connection.cs",
+      "status": "preferred",
+      "uses": 2
+    },
+    "src_linux_visionengine_linuxsdlvideorenderer_novora_linux_visionengine_linuxsdlvideorenderer": {
+      "code_fingerprint": "d095b7e9d62f491bf22c90ad48daf9a9d4ab298104fe7a4963c7c1fe7afb1bc8",
+      "label": "LinuxSdlVideoRenderer",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/LINUX/VisionEngine/LinuxSdlVideoRenderer.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_control_nlcontrollandiscovery_novora_control_nlcontrollanpeer": {
+      "code_fingerprint": "af56bff2f32cb4a69200c6b07f5ebcc9c648c71b5a00e6e8d8fbe710cfb4fc98",
+      "label": "NLControlLanPeer",
+      "last": "2026-11-28T07:34:33.622797+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:34:33.622797+00:00",
+          "outcome": "useful",
+          "q": "Compare LinuxControlHost + MainWindow vs Windows NLUIWindowMain and trace the domain bridge to Android NLAndroidUIActivity"
+        }
+      ],
+      "score": 0.999893986,
+      "source_file": "src/WINDOWS/Control/NLControlLanDiscovery.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_discovery_nldiscoveryadbtrackdevices_novora_discovery_nldiscoveryadbtrackdevices": {
+      "code_fingerprint": "5c6126be772596e9df63c61e965fcd858934813843f5bcf07c26bedac7eb51c5",
+      "label": "NLDiscoveryADBTrackDevices",
+      "last": "2026-11-28T07:30:20.676461+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:30:20.676461+00:00",
+          "outcome": "useful",
+          "q": "Why does NLUIWindowMain act as the central bridge (betweenness 0.179) connecting VECoreEngine, LERuntimeSession, ExInCoreEngine, NLControlTrustServer, NLStreamingService, and NLDiscoveryADBTrackDevices?"
+        }
+      ],
+      "score": 0.999826353,
+      "source_file": "src/WINDOWS/Discovery/NLDiscoveryADBTrackDevices.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_linkengine_network_lenetworkrelay_novora_linkengine_network_lenetworkrelay": {
+      "code_fingerprint": "f8efe87fb8da0247aeee13eaeed6b85c96739e4b4c1d9ffafbe962f906f44f88",
+      "label": "LENetworkRelay",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/WINDOWS/LinkEngine/Network/LENetworkRelay.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_linkengine_runtime_leruntimemanager_novora_linkengine_runtime_leruntimemanager": {
+      "code_fingerprint": "05f6a2465b78d88d177d9782fe3ace1df08ff635959c12fd1c0921b3cf522437",
+      "label": "LERuntimeManager",
+      "last": "2026-11-28T07:30:20.676461+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:30:20.676461+00:00",
+          "outcome": "useful",
+          "q": "Why does NLUIWindowMain act as the central bridge (betweenness 0.179) connecting VECoreEngine, LERuntimeSession, ExInCoreEngine, NLControlTrustServer, NLStreamingService, and NLDiscoveryADBTrackDevices?"
+        }
+      ],
+      "score": 0.999826353,
+      "source_file": "src/WINDOWS/LinkEngine/Runtime/LERuntimeManager.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_linkengine_runtime_leruntimesession_novora_linkengine_runtime_leruntimesession": {
+      "code_fingerprint": "2c968ba65cec5a495dc8176154f9806e739355a1b7306c214ebd1cf0ac0511b9",
+      "label": "LERuntimeSession",
+      "last": "2026-11-28T07:30:20.676461+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:30:20.676461+00:00",
+          "outcome": "useful",
+          "q": "Why does NLUIWindowMain act as the central bridge (betweenness 0.179) connecting VECoreEngine, LERuntimeSession, ExInCoreEngine, NLControlTrustServer, NLStreamingService, and NLDiscoveryADBTrackDevices?"
+        }
+      ],
+      "score": 0.999826353,
+      "source_file": "src/WINDOWS/LinkEngine/Runtime/LERuntimeSession.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_streaming_nlstreamingservice_novora_streaming_nlstreamingservice": {
+      "code_fingerprint": "4d9ed98866e6d770ae14053188bfd658f97092932977f40b4eceb8281fb09ac2",
+      "label": "NLStreamingService",
+      "last": "2026-11-28T07:30:20.676461+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:30:20.676461+00:00",
+          "outcome": "useful",
+          "q": "Why does NLUIWindowMain act as the central bridge (betweenness 0.179) connecting VECoreEngine, LERuntimeSession, ExInCoreEngine, NLControlTrustServer, NLStreamingService, and NLDiscoveryADBTrackDevices?"
+        }
+      ],
+      "score": 0.999826353,
+      "source_file": "src/WINDOWS/Streaming/NLStreamingService.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_visionengine_audio_veaudiodecoder_novora_visionengine_audio_veaudiodecoder": {
+      "code_fingerprint": "eacfe904b5b0bdcd259a9ed5d6b96cd5875c30d77f224b757e423502538f3233",
+      "label": "VEAudioDecoder",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/WINDOWS/VisionEngine/Audio/VEAudioDecoder.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_visionengine_audio_veaudioplayer_novora_visionengine_audio_veaudioplayer": {
+      "code_fingerprint": "0e28983ad8f28e7c78358aa1b422e2b5df6958555e568bca9dd83b536c71c695",
+      "label": "VEAudioPlayer",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/WINDOWS/VisionEngine/Audio/VEAudioPlayer.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_visionengine_core_vecoreengine_novora_visionengine_core_vecoreengine": {
+      "code_fingerprint": "408fc5e9a6153268381b6adabfd19a5be2cdeddf3930cdd379ebece93fa53a8f",
+      "label": "VECoreEngine",
+      "last": "2026-11-28T07:30:20.676461+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:30:20.676461+00:00",
+          "outcome": "useful",
+          "q": "Why does NLUIWindowMain act as the central bridge (betweenness 0.179) connecting VECoreEngine, LERuntimeSession, ExInCoreEngine, NLControlTrustServer, NLStreamingService, and NLDiscoveryADBTrackDevices?"
+        }
+      ],
+      "score": 0.999826353,
+      "source_file": "src/WINDOWS/VisionEngine/Core/VECoreEngine.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_visionengine_renderer_verendererdevice_novora_visionengine_renderer_verendererdevice": {
+      "code_fingerprint": "1dc821091370308b0d074fb3ca6e07aba1d18b2f58d008dae4788399eefadf3e",
+      "label": "VERendererDevice",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/WINDOWS/VisionEngine/Renderer/VERendererDevice.cs",
+      "status": "tentative",
+      "uses": 1
+    },
+    "src_windows_visionengine_video_vevideodecoder_novora_visionengine_video_vevideodecoder": {
+      "code_fingerprint": "ab5dd48282514933c06380becab44c1ea284fffabc70845e14ac1407b5bb56c7",
+      "label": "VEVideoDecoder",
+      "last": "2026-11-28T07:40:57.061790+00:00",
+      "provenance": [
+        {
+          "date": "2026-11-28T07:40:57.061790+00:00",
+          "outcome": "useful",
+          "q": "Complete graph walkthrough of VisionEngine media/input, Rust LinkRelay vs NovoraRelay, ExInEngine sharing, and MVVM isolated bindings"
+        }
+      ],
+      "score": 0.999996518,
+      "source_file": "src/WINDOWS/VisionEngine/Video/VEVideoDecoder.cs",
+      "status": "tentative",
+      "uses": 1
+    }
+  },
+  "version": 1
+}

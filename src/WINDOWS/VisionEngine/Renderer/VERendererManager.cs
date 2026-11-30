@@ -192,6 +192,17 @@ public sealed class VERendererManager : IAsyncDisposable
             new Action(ClearPrivacySurfaceOnUiVE));
     }
 
+    public int DrainPendingFramesVE()
+    {
+        if (_disposedVE)
+            return 0;
+
+        int dropped = _queueVE.DrainVE();
+        if (dropped > 0)
+            Interlocked.Add(ref _framesDroppedVE, dropped);
+        return dropped;
+    }
+
     // ============================================================
     // HOST
     // ============================================================

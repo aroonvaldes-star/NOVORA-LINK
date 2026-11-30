@@ -95,7 +95,8 @@ internal sealed class LinuxVisionEngine : IAsyncDisposable
         int bitrate = 8_000_000,
         int maxSize = 1920,
         int fps = 60,
-        bool mobileData = false)
+        bool mobileData = false,
+        bool? audioEnabled = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         LinuxCaptureCapabilities.ValidateCapture(bitrate, maxSize, fps, mobileData);
@@ -158,7 +159,7 @@ internal sealed class LinuxVisionEngine : IAsyncDisposable
                     AudioPort: DeviceAudioPort,
                     AudioToken: audioOffer.Token,
                     MuteDeviceAudio: true,
-                    AudioEnabled: Settings.AudioEnabled && !mobileData, FilesPort: DeviceFilesPort, FilesToken: filesOffer.Token,
+                    AudioEnabled: (audioEnabled ?? Settings.AudioEnabled) && !mobileData, FilesPort: DeviceFilesPort, FilesToken: filesOffer.Token,
                     FilesWireVersion: 2, CaptureGeneration: Runtime.Generation,
                     CaptureCapabilities: mobileData ? LinuxCaptureCapabilities.Mobile : null,
                     AudioSource: Settings.AudioSource);

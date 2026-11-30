@@ -75,6 +75,8 @@ public sealed partial class MainWindow
     private int _exInLiveUpdateQueuedVE;
     private ExInBatteryAlert? _exInBatteryAlert;
     private long _exInBatteryAlertSequence;
+    private string? _lastLanAdbProbeHostVE;
+    private long _lastLanAdbProbeTickVE;
     private Task? _exInShutdown;
 
     private readonly LinuxExInCalibrationView _exInCalibrationView = new() { Height = 440, Margin = new Thickness(0, 8, 0, 8) };
@@ -119,14 +121,95 @@ public sealed partial class MainWindow
     {
         InitializeExInVE();
         var content = PageContent();
-        AddPageHeading(content, "EXINENGINE", "ExInEngine · Control",
-            "Primero calibra el mando; después elige el teléfono, el modo y las asignaciones.");
+        // Fila superior: Calibración dinámica a todo lo ancho (1136 × 356)
         content.Children.Add(BuildExInCalibrationCard());
-        content.Children.Add(BuildExInDeviceCards());
-        content.Children.Add(BuildExInModeAndPaddles());
-        content.Children.Add(BuildExInDiagnostics());
+        // Fila inferior (3 columnas proporcionales 240 / 624 / 240): Estado y dispositivos | Modo y sensibilidad | Mapeo de paletas
+        content.Children.Add(BuildExInBottomThreeColumns());
         if (_exInEngine is not null) ApplyGamepadShellVE(_exInEngine.Status);
         return ScrollPage(content);
+    }
+
+    private AvaloniaControl BuildExInBottomThreeColumns()
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("240*,14,624*,14,240*") };
+
+        // Columna 1: Estado y dispositivos
+        var state = new StackPanel { Spacing = 6 };
+        state.Children.Add(Label("ESTADO Y DISPOSITIVOS", "BlueBrush", 11, true));
+        state.Children.Add(SectionTitle("Mando SDL3 / UHID"));
+        _gamepadStatusText.Text = "ExInEngine detenido.";
+        _gamepadStatusText.Foreground = Brush("TextBrush");
+        _gamepadStatusText.FontSize = 13;
+        _gamepadStatusText.TextWrapping = TextWrapping.Wrap;
+        state.Children.Add(_gamepadStatusText);
+        StyleExInCaption(_gamepadCountText, "Mandos conectados: 0");
+        state.Children.Add(_gamepadCountText);
+        _exInPhoneComboBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+        StyleSelector(_exInPhoneComboBox);
+        _exInPhoneComboBox.SelectionChanged += ExInPhoneSelectionChangedVE;
+        state.Children.Add(_exInPhoneComboBox);
+        var adbWifi = FlatButton("ADB Wi-Fi");
+        adbWifi.Click += async (_, _) => await ConnectExInAdbWifiAsync(adbWifi);
+        state.Children.Add(adbWifi);
+        _exInControllerComboBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+        StyleSelector(_exInControllerComboBox);
+        _exInControllerComboBox.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<ExInControllerChoice>(
+            (choice, _) => new TextBlock { Text = choice?.Label ?? "" });
+        _exInControllerComboBox.SelectionChanged += ExInControllerSelectionChangedVE;
+        state.Children.Add(_exInControllerComboBox);
+        _exInForwardSelectedOnlyCheck.Foreground = Brush("TextBrush");
+        _exInForwardSelectedOnlyCheck.IsCheckedChanged += ExInForwardSelectedOnlyChangedVE;
+        state.Children.Add(_exInForwardSelectedOnlyCheck);
+        var stateCard = Card(state); stateCard.Margin = new Thickness(0);
+
+        // Columna 2 (ancha): Modo y sensibilidad (sin ComboBox)
+        var mode = new StackPanel { Spacing = 6 };
+        mode.Children.Add(Label("AJUSTES", "BlueBrush", 11, true));
+        mode.Children.Add(SectionTitle("Modo y sensibilidad"));
+        var modeButtons = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
+        PlaceExInButton(modeButtons, _exInGameModeButton, 0, 0, new Thickness(0));
+        PlaceExInButton(modeButtons, _exInUiModeButton, 2, 0, new Thickness(0));
+        _exInGameModeButton.Click += async (_, _) => await SetExInModeFromUiVEAsync(ExInInputMode.Game);
+        _exInUiModeButton.Click += async (_, _) => await SetExInModeFromUiVEAsync(ExInInputMode.Ui);
+        mode.Children.Add(modeButtons);
+        StyleExInCaption(_exInIdentityText, "Sin control físico");
+        mode.Children.Add(_exInIdentityText);
+        mode.Children.Add(Caption("Sensibilidad Joysticks · Juego"));
+        _exInGameStickSensitivitySlider.ValueChanged += ExInGameStickSensitivityChangedVE;
+        mode.Children.Add(_exInGameStickSensitivitySlider);
+        StyleExInCaption(_exInGameStickSensitivityText, "100% · Juego");
+        mode.Children.Add(_exInGameStickSensitivityText);
+        mode.Children.Add(Caption("Sensibilidad Joystick / Cursor · UI"));
+        _exInPointerSensitivitySlider.ValueChanged += ExInPointerSensitivityChangedVE;
+        mode.Children.Add(_exInPointerSensitivitySlider);
+        StyleExInCaption(_exInPointerSensitivityText, "20% · UI");
+        mode.Children.Add(_exInPointerSensitivityText);
+        var modeCard = Card(mode); modeCard.Margin = new Thickness(0);
+
+        // Columna 3: Mapeo de paletas (P1-P4)
+        var paddles = new StackPanel { Spacing = 6 };
+        paddles.Children.Add(Label("PERFIL", "BlueBrush", 11, true));
+        paddles.Children.Add(SectionTitle("Mapeo de paletas"));
+        StyleExInCaption(_exInPaddleSupportText, "Asignación P1–P4 por mando.");
+        paddles.Children.Add(_exInPaddleSupportText);
+        for (int index = 0; index < _exInPaddleMappingComboBoxes.Length; index++)
+        {
+            ComboBox comboBox = _exInPaddleMappingComboBoxes[index];
+            comboBox.ItemsSource = ExInPaddleTargetsVE;
+            comboBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+            StyleSelector(comboBox);
+            comboBox.SelectionChanged += ExInPaddleMappingSelectionChangedVE;
+            paddles.Children.Add(Caption((string)comboBox.Tag!));
+            paddles.Children.Add(comboBox);
+        }
+        var paddleCard = Card(paddles); paddleCard.Margin = new Thickness(0);
+
+        grid.Children.Add(stateCard);
+        Grid.SetColumn(modeCard, 2);
+        grid.Children.Add(modeCard);
+        Grid.SetColumn(paddleCard, 4);
+        grid.Children.Add(paddleCard);
+        return grid;
     }
 
     private static ProgressBar ExInProgressBar() => new() { Minimum = 0, Maximum = 100, Value = 0, Height = 10 };
@@ -416,10 +499,16 @@ public sealed partial class MainWindow
         _exInControlSession = new ExInControlSession(_exInEngine, _exInPaths, _exInAdb);
         _exInInitialization = InitializeExInEngineAsync(_exInEngine, _exInSettings.Enabled);
         _host.ExIn = new ExInControlBridge(this);
-        _exInTimer.Tick += async (_, _) => await RefreshExInTargetsVEAsync();
-        _exInTimer.Start();
+        _host.AdbDevicesChanged += ExInHostAdbDevicesChangedVE;
+        _host.ConnectionChanged += ExInHostAdbDevicesChangedVE;
         Closed += (_, _) => _exInShutdown ??= ShutdownExInAsync();
         _ = RefreshExInTargetsVEAsync();
+    }
+
+    private void ExInHostAdbDevicesChangedVE(object? sender, EventArgs e)
+    {
+        if (_exInClosing) return;
+        Dispatcher.UIThread.Post(() => _ = RefreshExInTargetsVEAsync());
     }
 
     private static async Task InitializeExInEngineAsync(ExInCoreEngine engine, bool enabled)
@@ -459,7 +548,7 @@ public sealed partial class MainWindow
         _exInRefreshing = true;
         try
         {
-            try { _exInPhonesVE = await _exInAdb.GetDevicesAsync(forceRefresh: true); }
+            try { _exInPhonesVE = await _exInAdb.GetDevicesAsync(forceRefresh: false); }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or OperationCanceledException)
             {
                 _exInPhonesVE = [];
@@ -529,11 +618,18 @@ public sealed partial class MainWindow
                 ?? _exInPhonesVE.FirstOrDefault(device => device.Connected && device.IsUsb)?.Serial;
             string? serial = manualSerial ?? ResolveExInSerialVE(connectedUsb, authorizedUsb, null,
                 _exInControlSession.IsRunning ? _exInControlSession.Serial : null);
-            // USB keeps priority; LAN is the fallback through the phone's ADB Wi-Fi endpoint.
+            // USB keeps priority; LAN is the fallback through the phone's ADB Wi-Fi endpoint (con enfriamiento de 30 s si :5555 está cerrado).
             if (manualSerial is null && string.IsNullOrWhiteSpace(serial) && _host.LanPeerAddress is { } lanHost)
             {
-                using var lanTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                serial = await _exInAdb.TryConnectLanEndpointAsync(lanHost.ToString(), cancellationToken: lanTimeout.Token);
+                string hostText = lanHost.ToString();
+                long nowTick = Environment.TickCount64;
+                if (_lastLanAdbProbeHostVE != hostText || nowTick - _lastLanAdbProbeTickVE >= 30_000)
+                {
+                    _lastLanAdbProbeHostVE = hostText;
+                    _lastLanAdbProbeTickVE = nowTick;
+                    using var lanTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    serial = await _exInAdb.TryConnectLanEndpointAsync(hostText, cancellationToken: lanTimeout.Token);
+                }
             }
             if (manualSerial is null && string.IsNullOrWhiteSpace(serial))
                 serial = _exInPhonesVE.FirstOrDefault(device => device.Connected)?.Serial;
@@ -869,7 +965,6 @@ public sealed partial class MainWindow
             CanResize = false,
             Icon = LinuxTheme.AppIcon,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Brush("#131f31"),
             FontFamily = FontFamily,
             Content = new StackPanel
             {
@@ -889,6 +984,7 @@ public sealed partial class MainWindow
                 }
             }
         };
+        dialog.Bind(BackgroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("WindowBrush"));
         yes.Click += (_, _) => { confirmed = true; dialog.Close(); };
         no.Click += (_, _) => dialog.Close();
         await dialog.ShowDialog(this);
@@ -1049,6 +1145,8 @@ public sealed partial class MainWindow
     {
         _exInClosing = true;
         _exInTimer.Stop();
+        _host.AdbDevicesChanged -= ExInHostAdbDevicesChangedVE;
+        _host.ConnectionChanged -= ExInHostAdbDevicesChangedVE;
         _host.ExIn = null;
         try
         {

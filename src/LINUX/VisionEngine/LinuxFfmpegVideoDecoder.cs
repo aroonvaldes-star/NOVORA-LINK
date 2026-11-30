@@ -11,6 +11,7 @@ internal sealed class LinuxFfmpegVideoDecoder : IAsyncDisposable
     private readonly Task<string> _stderrTask;
     private readonly Task _frameTask;
     private readonly ILinuxVideoRenderer _renderer;
+    private readonly byte[] _ivfFrameHeader = new byte[12];
     private int _disposed;
 
     public string ActiveBackend { get; }
@@ -74,13 +75,12 @@ internal sealed class LinuxFfmpegVideoDecoder : IAsyncDisposable
         Stream input = _process.StandardInput.BaseStream;
         if (_codec is VideoCodec.Vp8 or VideoCodec.Vp9)
         {
-            byte[] frameHeader = new byte[12];
-            BinaryPrimitives.WriteUInt32LittleEndian(frameHeader, checked((uint)packet.Length));
+            BinaryPrimitives.WriteUInt32LittleEndian(_ivfFrameHeader, checked((uint)packet.Length));
             ulong timestampMs = presentationTimeUs is > 0
                 ? checked((ulong)(presentationTimeUs.Value / 1000))
                 : 0;
-            BinaryPrimitives.WriteUInt64LittleEndian(frameHeader.AsSpan(4), timestampMs);
-            await input.WriteAsync(frameHeader, cancellationToken).ConfigureAwait(false);
+            BinaryPrimitives.WriteUInt64LittleEndian(_ivfFrameHeader.AsSpan(4), timestampMs);
+            await input.WriteAsync(_ivfFrameHeader, cancellationToken).ConfigureAwait(false);
         }
         await input.WriteAsync(packet, cancellationToken).ConfigureAwait(false);
         await input.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -110,7 +110,7 @@ internal sealed class LinuxFfmpegVideoDecoder : IAsyncDisposable
                 offset += read;
             }
 
-            _renderer.Present(frame, OutputWidth, OutputHeight);
+            frame = _renderer.PresentSwap(frame, OutputWidth, OutputHeight);
         }
     }
 
@@ -142,7 +142,7 @@ internal sealed class LinuxFfmpegVideoDecoder : IAsyncDisposable
         {
             arguments.AddRange(["-hwaccel", backend]);
             if (device is not null)
-                arguments.AddRange(["-hwaccel_device", LinuxVisionAcceleration.DeviceName(backend)]);
+                arguments.AddRange(["-hwaccel_device", LinuxVisionAcceleration.HwaccelDeviceValue(backend, device)]);
             arguments.AddRange(["-hwaccel_output_format", backend]);
         }
         arguments.AddRange(["-probesize", "32", "-analyzeduration", "0", "-f", demuxer, "-i", "pipe:0"]);

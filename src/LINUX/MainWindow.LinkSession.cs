@@ -265,7 +265,6 @@ public sealed partial class MainWindow
             CanResize = false,
             Icon = LinuxTheme.AppIcon,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Brush("#131f31"),
             FontFamily = FontFamily,
             Content = new StackPanel
             {
@@ -286,6 +285,7 @@ public sealed partial class MainWindow
                 }
             }
         };
+        dialog.Bind(BackgroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("WindowBrush"));
         connect.Click += (_, _) => { result = input.Text?.Trim(); dialog.Close(); };
         cancel.Click += (_, _) => dialog.Close();
         await dialog.ShowDialog(this);

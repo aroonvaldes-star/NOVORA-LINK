@@ -16,6 +16,7 @@ namespace NOVORA.AndroidVideo;
 public sealed class NLAndroidControlAccessibilityService : AccessibilityService
 {
     private static readonly object Gate = new();
+    private static readonly Handler MainHandler = new(Looper.MainLooper!);
     private static WeakReference<NLAndroidControlAccessibilityService>? _current;
     private readonly Dictionary<ulong, PointerGesture> _pointers = [];
 
@@ -52,11 +53,22 @@ public sealed class NLAndroidControlAccessibilityService : AccessibilityService
     public static async Task<NLControlInputResponse?> ExecuteWithResponseAsync(
         NLControlInputCommand command, CancellationToken cancellationToken)
     {
+        if (command.Type is 12 or 13 or 14)
+        {
+            return new NLControlInputResponse(
+                NLControlInputResponse.InputErrorType,
+                Text: "ExInEngine requiere conexión ADB (USB o Wi-Fi ADB); Accesibilidad Android no soporta UHID.");
+        }
+
         NLAndroidControlAccessibilityService service;
         lock (Gate)
         {
             if (_current is null || !_current.TryGetTarget(out service!))
-                throw new InvalidOperationException("Activa Control de NOVORA en Accesibilidad de Android.");
+            {
+                return new NLControlInputResponse(
+                    NLControlInputResponse.InputErrorType,
+                    Text: "Activa Control de NOVORA en Accesibilidad de Android.");
+            }
         }
 
         if (command.Type == 8)
@@ -90,11 +102,12 @@ public sealed class NLAndroidControlAccessibilityService : AccessibilityService
             .Any(value => string.Equals(value, component, StringComparison.OrdinalIgnoreCase)) == true;
     }
 
-    private Task ExecuteOnMainAsync(NLControlInputCommand command, CancellationToken cancellationToken)
+    private async Task ExecuteOnMainAsync(NLControlInputCommand command, CancellationToken cancellationToken)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
-        new Handler(Looper.MainLooper!).Post(() =>
+        await using CancellationTokenRegistration registration =
+            cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+        MainHandler.Post(() =>
         {
             try
             {
@@ -105,49 +118,51 @@ public sealed class NLAndroidControlAccessibilityService : AccessibilityService
                 completion.TrySetException(ex);
             }
         });
-        return completion.Task;
+        await completion.Task.ConfigureAwait(false);
     }
 
-    private Task ResetPointersOnMainAsync(CancellationToken cancellationToken)
+    private async Task ResetPointersOnMainAsync(CancellationToken cancellationToken)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
-        new Handler(Looper.MainLooper!).Post(() =>
+        await using CancellationTokenRegistration registration =
+            cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+        MainHandler.Post(() =>
         {
             ResetPointers();
             completion.TrySetResult();
         });
-        return completion.Task;
+        await completion.Task.ConfigureAwait(false);
     }
 
-    private Task<NLControlInputResponse?> ReadClipboardOnMainAsync(
+    private async Task<NLControlInputResponse?> ReadClipboardOnMainAsync(
         bool copyFocusedSelection, CancellationToken cancellationToken)
     {
         var completion = new TaskCompletionSource<NLControlInputResponse?>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
-        var handler = new Handler(Looper.MainLooper!);
-        handler.Post(() =>
+        await using CancellationTokenRegistration registration =
+            cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+        MainHandler.Post(() =>
         {
             try
             {
+                long? beforeTimestamp = GetClipboardTimestamp();
                 string? selectedText = null;
                 bool copied = copyFocusedSelection && TryCopyFocusedSelection(out selectedText);
                 if (copied)
                 {
                     // PerformAction(Action.Copy) updates the target app's PrimaryClip asynchronously across IPC.
-                    handler.PostDelayed(() =>
+                    MainHandler.PostDelayed(() =>
                     {
-                        try { completion.TrySetResult(ReadClipboardResponse(selectedText)); }
+                        try { completion.TrySetResult(ReadClipboardResponse(selectedText, beforeTimestamp, copyAttempted: true)); }
                         catch (Exception ex) { completion.TrySetException(ex); }
                     }, 60);
                     return;
                 }
-                completion.TrySetResult(ReadClipboardResponse(selectedText));
+                completion.TrySetResult(ReadClipboardResponse(selectedText, beforeTimestamp, copyAttempted: copyFocusedSelection));
             }
             catch (Exception ex) { completion.TrySetException(ex); }
         });
-        return completion.Task;
+        return await completion.Task.ConfigureAwait(false);
     }
 
     private void ResetPointers()
@@ -238,10 +253,18 @@ public sealed class NLAndroidControlAccessibilityService : AccessibilityService
                 throw new InvalidOperationException("El campo activo no aceptó Enter.");
             return;
         }
+        if (command.Keycode == 23)
+        {
+            using AccessibilityNodeInfo? root = RootInActiveWindow;
+            using AccessibilityNodeInfo? focused = root?.FindFocus(NodeFocus.Accessibility) ?? root?.FindFocus(NodeFocus.Input);
+            if (focused is null || !focused.PerformAction(Android.Views.Accessibility.Action.Click))
+                throw new InvalidOperationException("El elemento enfocado no aceptó Seleccionar/Click.");
+            return;
+        }
         GlobalAction? action = command.Keycode switch
         {
             3 => GlobalAction.Home,
-            4 => GlobalAction.Back,
+            4 or 111 => GlobalAction.Back,
             187 => GlobalAction.Recents,
             _ when command.Type == 4 => GlobalAction.Back,
             _ => null
@@ -450,7 +473,7 @@ public sealed class NLAndroidControlAccessibilityService : AccessibilityService
         while (pending.Count > 0)
         {
             using AccessibilityNodeInfo node = pending.Dequeue();
-            if ((node.Focused || node.AccessibilityFocused || node.Editable) &&
+            if ((node.Focused || node.AccessibilityFocused) &&
                 node.PerformAction(Android.Views.Accessibility.Action.Paste))
             {
                 while (pending.TryDequeue(out AccessibilityNodeInfo? remaining)) remaining.Dispose();
@@ -609,11 +632,21 @@ public sealed class NLAndroidControlAccessibilityService : AccessibilityService
         return null;
     }
 
-    private NLControlInputResponse ReadClipboardResponse(string? fallbackSelection)
+    private long? GetClipboardTimestamp()
     {
         var clipboard = (ClipboardManager)GetSystemService(ClipboardService)!;
+        ClipDescription? description = clipboard.PrimaryClipDescription;
+        return description is not null ? description.Timestamp : null;
+    }
+
+    private NLControlInputResponse ReadClipboardResponse(
+        string? fallbackSelection, long? beforeTimestamp, bool copyAttempted)
+    {
+        var clipboard = (ClipboardManager)GetSystemService(ClipboardService)!;
+        long? afterTimestamp = clipboard.PrimaryClipDescription?.Timestamp;
         string text = clipboard.PrimaryClip?.GetItemAt(0)?.CoerceToText(this)?.ToString() ?? string.Empty;
-        if (string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(fallbackSelection))
+        bool clipUnchanged = copyAttempted && beforeTimestamp.HasValue && afterTimestamp == beforeTimestamp;
+        if ((string.IsNullOrEmpty(text) || clipUnchanged) && !string.IsNullOrEmpty(fallbackSelection))
         {
             SetClipboard(fallbackSelection);
             text = fallbackSelection;

@@ -48,16 +48,17 @@ public partial class NLUIWindowMain
             if (package is null || _closing || package.VersionCode <= bundled) return;
             _repositoryAppUpdate = new NLControlAppUpdate(package.PackageId,
                 package.VersionCode, package.VersionName, package.Sha256,
-                "https://github.com/aroonvaldes-star/NOVORA-AppControl/releases/tag/v" + package.VersionName,
+                "https://github.com/aroonvaldes-star/LINK-CONTROL/releases/tag/v" + package.VersionName,
                 new FileInfo(package.ApkPath).Length);
             _repositoryAppUpdateApkPath = package.ApkPath;
             _androidControlRevision++;
             QueueAndroidControlSnapshot();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
-                                   System.ComponentModel.Win32Exception or OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException or
+                                   UnauthorizedAccessException or System.ComponentModel.Win32Exception or
+                                   OperationCanceledException)
         {
-            // The bundled APK remains available when the private repository or gh login is absent.
+            // The bundled APK remains available when offline or when the remote release is unreachable.
         }
         finally { _appControlUpdateRefreshing = false; }
     }

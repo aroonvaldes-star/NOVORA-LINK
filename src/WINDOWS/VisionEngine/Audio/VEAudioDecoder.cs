@@ -37,6 +37,8 @@ public sealed class VEAudioDecoder : IDisposable
     private AvMallocDelegate? _mallocVE;
     private AvFreeDelegate? _freeVE;
     private AvStrerrorDelegate? _strerrorVE;
+    private AvOptGetChlayoutDelegate? _optGetChlayoutVE;
+    private AvChannelLayoutUninitDelegate? _channelLayoutUninitVE;
 
     public VEAudioDecoder(NLServiceNovoraPaths paths) => _paths = paths ?? throw new ArgumentNullException(nameof(paths));
 
@@ -117,6 +119,7 @@ public sealed class VEAudioDecoder : IDisposable
         int widthOffset = extendedDataOffset + IntPtr.Size;
         int nbSamplesOffset = widthOffset + sizeof(int) * 2;
         int formatOffset = nbSamplesOffset + sizeof(int);
+        int linesize0 = Marshal.ReadInt32(frame, pointerBytes);
         IntPtr extendedData = Marshal.ReadIntPtr(frame, extendedDataOffset);
         int samples = Marshal.ReadInt32(frame, nbSamplesOffset);
         int format = Marshal.ReadInt32(frame, formatOffset);
@@ -125,13 +128,15 @@ public sealed class VEAudioDecoder : IDisposable
         bool planar = format is 5 or 6 or 7 or 8 or 9 or 11;
         int baseFormat = planar ? format - 5 : format;
         if (format == 10 || format == 11) baseFormat = 10;
+        int sourceChannels = ResolveSourceChannelsVE(frame, extendedData, planar, baseFormat, samples, linesize0);
 
         for (int i = 0; i < samples; i++)
         {
             for (int channel = 0; channel < ChannelsVE; channel++)
             {
-                IntPtr plane = planar ? ReadPlaneVE(frame, extendedData, channel) : ReadPlaneVE(frame, extendedData, 0);
-                int sampleIndex = planar ? i : i * ChannelsVE + channel;
+                int srcChannel = channel < sourceChannels ? channel : 0;
+                IntPtr plane = planar ? ReadPlaneVE(frame, extendedData, srcChannel) : ReadPlaneVE(frame, extendedData, 0);
+                int sampleIndex = planar ? i : i * sourceChannels + srcChannel;
                 short value = ReadSampleVE(plane, sampleIndex, baseFormat);
                 BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan((i * ChannelsVE + channel) * 2, 2), value);
             }
@@ -169,6 +174,53 @@ public sealed class VEAudioDecoder : IDisposable
         };
     }
 
+    private int ResolveSourceChannelsVE(
+        IntPtr frame,
+        IntPtr extendedData,
+        bool planar,
+        int baseFormat,
+        int samples,
+        int linesize0)
+    {
+        int channels = 0;
+        if (_contextVE != IntPtr.Zero && _optGetChlayoutVE is not null)
+        {
+            var layout = default(AvChannelLayoutVE);
+            if (_optGetChlayoutVE(_contextVE, "ch_layout", 0, ref layout) >= 0)
+            {
+                channels = layout.NbChannels;
+                _channelLayoutUninitVE?.Invoke(ref layout);
+            }
+        }
+
+        if (channels <= 0)
+            channels = ChannelsVE;
+
+        if (planar)
+        {
+            if (channels > 1 && ReadPlaneVE(frame, extendedData, 1) == IntPtr.Zero)
+                channels = 1;
+        }
+        else if (linesize0 > 0)
+        {
+            int bytesPerSample = baseFormat switch
+            {
+                0 => 1,
+                1 => 2,
+                2 => 4,
+                3 => 4,
+                4 => 8,
+                10 => 8,
+                _ => 2
+            };
+            long needed = (long)samples * channels * bytesPerSample;
+            if (needed > linesize0)
+                channels = Math.Max(1, (int)(linesize0 / ((long)samples * bytesPerSample)));
+        }
+
+        return Math.Max(1, channels);
+    }
+
     private static short FloatToS16VE(float value)
         => value <= -1f ? short.MinValue : checked((short)Math.Round(Math.Clamp(value, -1f, 1f) * short.MaxValue));
     private static short DoubleToS16VE(double value)
@@ -204,10 +256,17 @@ public sealed class VEAudioDecoder : IDisposable
         _mallocVE = LoadVE<AvMallocDelegate>(_avutilVE, "av_malloc");
         _freeVE = LoadVE<AvFreeDelegate>(_avutilVE, "av_free");
         _strerrorVE = LoadVE<AvStrerrorDelegate>(_avutilVE, "av_strerror");
+        _optGetChlayoutVE = TryLoadVE<AvOptGetChlayoutDelegate>(_avutilVE, "av_opt_get_chlayout");
+        _channelLayoutUninitVE = TryLoadVE<AvChannelLayoutUninitDelegate>(_avutilVE, "av_channel_layout_uninit");
     }
 
     private static T LoadVE<T>(IntPtr library, string name) where T : Delegate
         => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(library, name));
+
+    private static T? TryLoadVE<T>(IntPtr library, string name) where T : Delegate
+        => NativeLibrary.TryGetExport(library, name, out IntPtr export)
+            ? Marshal.GetDelegateForFunctionPointer<T>(export)
+            : null;
 
     private Exception ErrorVE(string op, int code)
     {
@@ -253,4 +312,15 @@ public sealed class VEAudioDecoder : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr AvMallocDelegate(nuint size);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void AvFreeDelegate(IntPtr pointer);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int AvStrerrorDelegate(int code, IntPtr buffer, nuint size);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int AvOptGetChlayoutDelegate(IntPtr obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int searchFlags, ref AvChannelLayoutVE layout);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void AvChannelLayoutUninitDelegate(ref AvChannelLayoutVE layout);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AvChannelLayoutVE
+    {
+        public int Order;
+        public int NbChannels;
+        public ulong MaskOrMap;
+        public IntPtr Opaque;
+    }
 }

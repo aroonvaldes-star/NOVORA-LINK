@@ -125,7 +125,7 @@ public partial class NLUIWindowMain
                 var package = NOVORA.Service.NLServiceAndroidPackage.Load(directory);
                 _androidAppUpdateCache = new NLControlAppUpdate(package.PackageId, package.VersionCode,
                     package.VersionName, package.Sha256,
-                    "https://github.com/aroonvaldes-star/NOVORA-AppControl/releases/tag/v" + package.VersionName,
+                    "https://github.com/aroonvaldes-star/LINK-CONTROL/releases/tag/v" + package.VersionName,
                     apk.Length);
                 _localAppUpdateApkPath = package.ApkPath;
                 _androidAppUpdateCacheKey = key;

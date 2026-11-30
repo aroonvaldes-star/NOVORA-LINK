@@ -325,24 +325,56 @@ public sealed partial class NLAndroidUIActivity
         }
         _updateLinkPendingApk = null;
         _updateLinkPendingSize = 0;
-        var installer = PackageManager.PackageInstaller;
-        using var parameters = new PackageInstaller.SessionParams(PackageInstallMode.FullInstall);
-        parameters.SetAppPackageName(PackageName);
-        parameters.SetSize(size);
-        int sessionId = installer.CreateSession(parameters);
-        using var session = installer.OpenSession(sessionId);
-        using (var input = File.OpenRead(apk))
-        using (var output = session.OpenWrite("LinkControl.apk", 0, size))
+        _updateLinkStatus.Text = "Preparando sesión de instalación del APK…";
+        _ = CommitUpdateLINKInstallAsync(apk, size);
+    }
+
+    private async Task CommitUpdateLINKInstallAsync(string apk, long size)
+    {
+        PackageInstaller? installer = PackageManager?.PackageInstaller;
+        if (installer is null) return;
+        int sessionId = -1;
+        try
         {
-            input.CopyTo(output);
-            session.Fsync(output);
+            await Task.Run(() =>
+            {
+                using var parameters = new PackageInstaller.SessionParams(PackageInstallMode.FullInstall);
+                parameters.SetAppPackageName(PackageName);
+                parameters.SetSize(size);
+                sessionId = installer.CreateSession(parameters);
+                using var session = installer.OpenSession(sessionId);
+                using (var input = File.OpenRead(apk))
+                using (var output = session.OpenWrite("LinkControl.apk", 0, size))
+                {
+                    input.CopyTo(output);
+                    session.Fsync(output);
+                }
+                var flags = PendingIntentFlags.UpdateCurrent;
+                if (OperatingSystem.IsAndroidVersionAtLeast(31)) flags |= PendingIntentFlags.Mutable;
+                var callback = PendingIntent.GetActivity(this, sessionId,
+                    new Intent(this, typeof(UpdateLINKInstallActivity)), flags);
+                session.Commit(callback!.IntentSender);
+                sessionId = -1;
+            }).ConfigureAwait(false);
+
+            RunOnUiThread(() =>
+            {
+                if (!IsFinishing && !IsDestroyed)
+                    _updateLinkStatus.Text = "APK verificado. Confirma la instalación cuando Android la solicite.";
+            });
         }
-        var flags = PendingIntentFlags.UpdateCurrent;
-        if (OperatingSystem.IsAndroidVersionAtLeast(31)) flags |= PendingIntentFlags.Mutable;
-        var callback = PendingIntent.GetActivity(this, sessionId,
-            new Intent(this, typeof(UpdateLINKInstallActivity)), flags);
-        session.Commit(callback!.IntentSender);
-        _updateLinkStatus.Text = "APK verificado. Confirma la instalación cuando Android la solicite.";
+        catch (Exception ex)
+        {
+            if (sessionId >= 0)
+            {
+                try { installer.AbandonSession(sessionId); } catch { }
+            }
+            RunOnUiThread(() =>
+            {
+                if (!IsFinishing && !IsDestroyed)
+                    _updateLinkStatus.Text = "No se pudo preparar la instalación: " + ex.Message;
+            });
+        }
     }
 
     private void ResumeUpdateLINKInstall()

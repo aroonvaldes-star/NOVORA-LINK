@@ -202,12 +202,14 @@ internal sealed class LinuxLinkRelay : IAsyncDisposable
         {
             FileName = path,
             UseShellExecute = false,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true,
             WorkingDirectory = AppContext.BaseDirectory
         };
         start.Environment["NOVORA_RELAY_TOKEN"] = token;
+        start.Environment["NOVORA_RELAY_EXIT_ON_STDIN_EOF"] = "1";
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         if (!process.Start())
             throw new InvalidOperationException("No se pudo iniciar el relay nativo de LinkEngine.");

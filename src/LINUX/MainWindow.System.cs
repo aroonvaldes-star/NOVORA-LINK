@@ -9,40 +9,51 @@ public sealed partial class MainWindow
 {
     private Avalonia.Controls.Control BuildSettingsPage()
     {
-        var content=PageContent();
-        AddPageHeading(content,"","Configuración","Sólo opciones globales. Pantalla, red, rendimiento y game input viven en sus propias secciones.");
-        var performance=new Grid { ColumnDefinitions=new ColumnDefinitions("*,250") };
-        performance.Children.Add(new StackPanel { Spacing=5,Children={SectionTitle("Sistema Android"),Caption("Rendimiento y salud del teléfono. Se consulta sólo al abrir esta sección.")} });
-        StylePrimaryButton(_openPerformanceButton); _openPerformanceButton.Height=42; _openPerformanceButton.MinWidth=150;
-        _openPerformanceButton.VerticalAlignment=VerticalAlignment.Center;
-        _openPerformanceButton.Click += (_,_)=>ShowPage("Rendimiento");
-        Grid.SetColumn(_openPerformanceButton,1); performance.Children.Add(_openPerformanceButton); content.Children.Add(Card(performance));
-
-        var appearance=new Grid { ColumnDefinitions=new ColumnDefinitions("*,250") };
-        appearance.Children.Add(new StackPanel { Spacing=5,Children={SectionTitle("Tema"),Caption("Inicio predeterminado: Light. Puedes activar Dark durante esta sesión.")} });
-        _themeSelector.ItemsSource=new[]{"Claro · Light","Oscuro · Dark"}; _themeSelector.SelectedIndex=LinuxTheme.IsDark?1:0;
+        var content = PageContent();
+        _themeSelector.ItemsSource = new[] { "Claro · Light", "Oscuro · Dark" };
+        _themeSelector.SelectedIndex = LinuxTheme.IsDark ? 1 : 0;
         _themeSelector.SelectionChanged += ThemeSelectionChanged;
-        _themeSelector.VerticalAlignment=VerticalAlignment.Center;
-        Grid.SetColumn(_themeSelector,1); appearance.Children.Add(_themeSelector); content.Children.Add(Card(appearance));
 
-        var updates=new StackPanel(); updates.Children.Add(SectionTitle("Actualizaciones"));
-        updates.Children.Add(Caption($"La descarga e instalación de actualizaciones todavía no está disponible en {PlatformRuntime.PlatformName}.",new Thickness(0,7,0,0)));
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*,14,*") };
+
+        var updates = new StackPanel { Spacing = 8 };
+        updates.Children.Add(Label("VERSIONES", "BlueBrush", 11, true));
+        updates.Children.Add(SectionTitle("Actualizaciones"));
+        updates.Children.Add(Caption($"Comprobar última versión en GitHub y APK LINK Control ({PlatformRuntime.PlatformName})."));
         StylePrimaryButton(_checkPcUpdateButton); StyleFlatButton(_checkAndroidUpdateButton);
-        updates.Children.Add(ActionRow(new Thickness(0,14,0,0),_checkPcUpdateButton,_checkAndroidUpdateButton));
-        content.Children.Add(Card(updates));
+        updates.Children.Add(ActionRow(new Thickness(0, 10, 0, 0), _checkPcUpdateButton, _checkAndroidUpdateButton));
+        StyleFlatButton(_openPerformanceButton);
+        _openPerformanceButton.Content = "Sistema Android · Rendimiento";
+        _openPerformanceButton.Click += (_, _) => ShowPage("Rendimiento");
+        updates.Children.Add(_openPerformanceButton);
+        var updatesCard = Card(updates);
+        updatesCard.Margin = new Thickness(0);
+        columns.Children.Add(updatesCard);
 
-        var manuals=new StackPanel(); manuals.Children.Add(SectionTitle("Manual de usuario"));
-        manuals.Children.Add(Caption("Español prioritario · English available.",new Thickness(0,5,14,0)));
+        var android = new StackPanel { Spacing = 8 };
+        android.Children.Add(Label("COMPANION", "BlueBrush", 11, true));
+        android.Children.Add(SectionTitle("App Android (LINK Control)"));
+        android.Children.Add(Caption("LinkControl.apk · Código QR oficial y enlace de descarga."));
+        var qr = FlatButton("Mostrar QR"); qr.IsEnabled = false; StylePrimaryButton(qr);
+        var link = FlatButton("Copiar enlace directo"); link.IsEnabled = false;
+        android.Children.Add(ActionRow(new Thickness(0, 10, 0, 0), qr, link));
+        var androidCard = Card(android);
+        androidCard.Margin = new Thickness(0);
+        Grid.SetColumn(androidCard, 2);
+        columns.Children.Add(androidCard);
+
+        var manuals = new StackPanel { Spacing = 8 };
+        manuals.Children.Add(Label("AYUDA", "BlueBrush", 11, true));
+        manuals.Children.Add(SectionTitle("Manuales y udev"));
+        manuals.Children.Add(Caption("Guías USB/LAN, reglas 99-novora-android.rules y manual de usuario (ES / EN)."));
         StylePrimaryButton(_manualEsButton); StylePrimaryButton(_manualEnButton);
-        manuals.Children.Add(ActionRow(new Thickness(0,12,0,0),_manualEsButton,_manualEnButton));
-        var manualCard=Card(manuals); manualCard.Margin=new Thickness(0,14,0,0); content.Children.Add(manualCard);
+        manuals.Children.Add(ActionRow(new Thickness(0, 10, 0, 0), _manualEsButton, _manualEnButton));
+        var manualCard = Card(manuals);
+        manualCard.Margin = new Thickness(0);
+        Grid.SetColumn(manualCard, 4);
+        columns.Children.Add(manualCard);
 
-        var android=new StackPanel(); android.Children.Add(SectionTitle("LINK Control · Android"));
-        android.Children.Add(Caption("LinkControl.apk · Descarga en tu teléfono",new Thickness(0,8,0,0)));
-        android.Children.Add(Caption($"La descarga y el código QR todavía no están integrados en {PlatformRuntime.PlatformName}.",new Thickness(0,8,0,12)));
-        var qr=FlatButton("Mostrar QR"); qr.IsEnabled=false; StylePrimaryButton(qr);
-        var link=FlatButton("Copiar enlace directo"); link.IsEnabled=false;
-        android.Children.Add(ActionRow(new Thickness(0),qr,link)); content.Children.Add(Card(android));
+        content.Children.Add(columns);
         return ScrollPage(content);
     }
 

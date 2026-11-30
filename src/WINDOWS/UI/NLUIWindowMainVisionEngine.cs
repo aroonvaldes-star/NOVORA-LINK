@@ -2109,7 +2109,7 @@ public partial class NLUIWindowMain
             _visionEngineVE?.RuntimeVE.ExternalSourceKindVE == VEExternalSourceKind.NativeLan ||
             _externalVisionWaitingForDeviceVE &&
                 _externalVisionWaitingSourceVE == VEExternalSourceKind.NativeLan;
-        if (nativeLan)
+        if (nativeLan && _androidLanControl?.IsAuthorized != true)
         {
             _ = StopVeLanVideoAsync(
                 "Android se desconectó. VisionEngine LAN se cerró.");
@@ -2142,9 +2142,11 @@ public partial class NLUIWindowMain
         if (_closing) return false;
         if (_externalVisionWaitingForDeviceVE) return true;
 
-        VEExternalSourceKind source = _appControlVideoTransportVE is not null
-            ? VEExternalSourceKind.UsbAppControl
-            : VEExternalSourceKind.None;
+        VEExternalSourceKind source = _veLanSessionVE is not null
+            ? VEExternalSourceKind.NativeLan
+            : _appControlVideoTransportVE is not null
+                ? VEExternalSourceKind.UsbAppControl
+                : VEExternalSourceKind.None;
         if (source == VEExternalSourceKind.None) return false;
 
         _externalVisionWaitingForDeviceVE = true;

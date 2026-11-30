@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ScreenType } from '../types/index.ts';
 
 interface ConectarScreenProps {
@@ -14,39 +14,54 @@ export const ConectarScreen: React.FC<ConectarScreenProps> = ({ onNavigate, onSh
   const [isLanLinked, setIsLanLinked] = useState(true);
   const [isAdbSyncing, setIsAdbSyncing] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const timersRef = useRef<number[]>([]);
+  const scanIntervalRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    timersRef.current.forEach((id) => clearTimeout(id));
+    timersRef.current = [];
+    if (scanIntervalRef.current !== null) clearInterval(scanIntervalRef.current);
+  }, []);
 
   const handleCheckUsb = () => {
     setUsbStatus('checking');
-    setTimeout(() => {
+    const id = window.setTimeout(() => {
       setUsbStatus('active');
       onShowToast('Enlace USB 3.2 Operativo • Ancho de banda verificado: 480 Mbps');
     }, 700);
+    timersRef.current.push(id);
   };
 
   const handleDetectEngines = () => {
     if (isScanning) return;
     setIsScanning(true);
     setScanStep(0);
+    let step = 0;
 
-    const interval = setInterval(() => {
-      setScanStep((prev) => {
-        if (prev >= 4) {
-          clearInterval(interval);
-          setIsScanning(false);
-          onShowToast('Detección completada: 4/4 Engines en línea');
-          return 4;
+    if (scanIntervalRef.current !== null) clearInterval(scanIntervalRef.current);
+    scanIntervalRef.current = window.setInterval(() => {
+      step += 1;
+      if (step >= 4) {
+        if (scanIntervalRef.current !== null) {
+          clearInterval(scanIntervalRef.current);
+          scanIntervalRef.current = null;
         }
-        return prev + 1;
-      });
+        setScanStep(4);
+        setIsScanning(false);
+        onShowToast('Detección completada: 4/4 Engines en línea');
+      } else {
+        setScanStep(step);
+      }
     }, 400);
   };
 
   const handleSyncAdb = () => {
     setIsAdbSyncing(true);
-    setTimeout(() => {
+    const id = window.setTimeout(() => {
       setIsAdbSyncing(false);
       onShowToast('Wi-Fi ADB Bridge sincronizado con host');
     }, 900);
+    timersRef.current.push(id);
   };
 
   return (

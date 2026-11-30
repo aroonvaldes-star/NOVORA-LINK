@@ -63,6 +63,8 @@ internal sealed class LinuxControlServer : IAsyncDisposable
     private readonly TcpListener _listener;
     private Task _run = Task.CompletedTask;
     private TcpClient? _activeClient;
+    private SslStream? _activeTls;
+    private SemaphoreSlim? _activeWriteGate;
     private string? _activeDeviceId;
     private CancellationTokenSource? _activeSessionCancellation;
     private bool _started;
@@ -88,7 +90,67 @@ internal sealed class LinuxControlServer : IAsyncDisposable
         if (!_authorized) throw new InvalidOperationException("Enlaza y autoriza LINK Control primero.");
         if (HasVisionSession || VisionRequested) throw new InvalidOperationException("Detén la sesión VE actual antes de solicitar otra.");
         _videoRequested = true; Interlocked.Increment(ref _videoRequestId);
+        Publish();
         StatusChanged?.Invoke(this,"Autoriza la captura en LINK Control (mantén la app visible en Android).");
+    }
+
+    public void Publish()
+    {
+        SslStream? tls;
+        SemaphoreSlim? writeGate;
+        CancellationTokenSource? sessionCancellation;
+        lock (_gate)
+        {
+            if (!_authorized || _activeTls is null || _activeWriteGate is null || _activeSessionCancellation is null)
+                return;
+            tls = _activeTls;
+            writeGate = _activeWriteGate;
+            sessionCancellation = _activeSessionCancellation;
+        }
+
+        ControlReply push = new(ControlProtocol.Version, 0, true, "Estado actualizado.", CreateSnapshot());
+        _ = WritePushAsync(tls, writeGate, push, sessionCancellation);
+    }
+
+    private static async Task WriteSessionReplyAsync(
+        SslStream tls,
+        SemaphoreSlim writeGate,
+        ControlReply reply,
+        CancellationToken token)
+    {
+        await writeGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            await ControlProtocol.WriteAsync(tls, reply, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            writeGate.Release();
+        }
+    }
+
+    private static async Task WritePushAsync(
+        SslStream tls,
+        SemaphoreSlim writeGate,
+        ControlReply push,
+        CancellationTokenSource sessionCancellation)
+    {
+        try
+        {
+            CancellationToken token = sessionCancellation.Token;
+            await writeGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                await ControlProtocol.WriteAsync(tls, push, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                writeGate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or SocketException)
+        {
+        }
     }
     private volatile bool _authorized;
     private volatile bool _peerMobileData;
@@ -509,6 +571,8 @@ internal sealed class LinuxControlServer : IAsyncDisposable
                     previous = _activeClient;
                     previousSession = _activeSessionCancellation;
                     _activeClient = client;
+                    _activeTls = tls;
+                    _activeWriteGate = new SemaphoreSlim(1, 1);
                     _activeDeviceId = deviceId;
                     _activeSessionCancellation = sessionCancellation;
                 }
@@ -521,7 +585,11 @@ internal sealed class LinuxControlServer : IAsyncDisposable
                 ? $"Dispositivo de confianza conectado por {_transport}: {remote}."
                 : $"Nuevo dispositivo enlazado por {_transport}: {remote}.");
 
-            await ControlProtocol.WriteAsync(tls,
+            SemaphoreSlim? sessionWriteGate;
+            lock (_gate) sessionWriteGate = _activeClient == client ? _activeWriteGate : null;
+            if (sessionWriteGate is null) return;
+
+            await WriteSessionReplyAsync(tls, sessionWriteGate,
                 new ControlReply(ControlProtocol.Version, hello.Id, true,
                     paired ? $"Conectado a NOVORA-LINK por {_transport}." : "Dispositivo de confianza conectado.",
                     CreateSnapshot()),
@@ -552,7 +620,7 @@ internal sealed class LinuxControlServer : IAsyncDisposable
                             _activeDeviceId = deviceId;
                     }
                 }
-                await ControlProtocol.WriteAsync(tls, reply, sessionCancellation.Token);
+                await WriteSessionReplyAsync(tls, sessionWriteGate, reply, sessionCancellation.Token);
             }
 
         }
@@ -573,6 +641,8 @@ internal sealed class LinuxControlServer : IAsyncDisposable
                 if (_activeClient == client)
                 {
                     _activeClient = null;
+                    _activeTls = null;
+                    _activeWriteGate = null;
                     _activeDeviceId = null;
                     _activeSessionCancellation = null;
                     _authorized = false;
@@ -701,10 +771,17 @@ internal sealed class LinuxControlServer : IAsyncDisposable
                 if (proposed.Profile!=_visionSettings.Profile)
                 {
                     var preset=LinuxVisionSettings.ForProfile(proposed.Profile);
-                    proposed=proposed with { Acceleration=preset.Acceleration,LowLatency=preset.LowLatency,VSync=preset.VSync };
+                    proposed=proposed with { Acceleration=preset.Acceleration,HardwareBackend=preset.HardwareBackend,CustomAcceleration=null,LowLatency=preset.LowLatency,VSync=preset.VSync };
                     // Mobile-data profiles fix bitrate, size, FPS and audio together.
                     if (preset.IsMobile)
                         proposed=proposed with { Bitrate=preset.Bitrate,MaxSize=preset.MaxSize,Fps=preset.Fps,AudioEnabled=false };
+                    else if (_visionSettings.IsMobile)
+                    {
+                        if (!LinuxVisionSettings.LegacyBitrates.Contains(proposed.Bitrate))
+                            proposed=proposed with { Bitrate=preset.Bitrate };
+                        if (!LinuxVisionSettings.LegacyFrameRates.Contains(proposed.Fps))
+                            proposed=proposed with { Fps=preset.Fps };
+                    }
                 }
                 if (proposed.IsMobile && !_peerMobileData)
                     throw new InvalidOperationException("Los perfiles de datos móviles requieren LINK Control 1.4.125 o superior.");
@@ -845,7 +922,26 @@ internal sealed class LinuxControlServer : IAsyncDisposable
             return new ControlReply(ControlProtocol.Version, request.Id, false,
                 "Acción de confianza no permitida.");
 
-        if (request.Action is "startAppVideo" or "startVideo" or "restartVideo" or "startVideoLan")
+        if (request.Action == "restartVideo")
+        {
+            if (!_authorized || !HasVisionSession)
+                return new ControlReply(ControlProtocol.Version, request.Id, false,
+                    "El video está detenido. Solicita una nueva captura desde LINK Control.", CreateSnapshot());
+            try
+            {
+                await StopVisionAsync();
+                return new ControlReply(ControlProtocol.Version, request.Id, true,
+                    "VisionEngine se detuvo. Android solicitará la captura para reiniciarlo.", CreateSnapshot());
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or
+                                       System.ComponentModel.Win32Exception or SocketException)
+            {
+                return new ControlReply(ControlProtocol.Version, request.Id, false,
+                    $"No se pudo reiniciar VisionEngine: {ex.Message}", CreateSnapshot());
+            }
+        }
+
+        if (request.Action is "startAppVideo" or "startVideo" or "startVideoLan")
         {
             bool lanRequest = request.Action == "startVideoLan";
             if (!_authorized ||
@@ -857,16 +953,15 @@ internal sealed class LinuxControlServer : IAsyncDisposable
                         : "VisionEngine Linux requiere una sesión USB autorizada.", CreateSnapshot());
             try
             {
-                if (request.Action == "restartVideo" && HasVisionSession)
-                    await StopVisionAsync();
                 bool mobile = _visionSettings.IsMobile;
                 // An older LINK Control would reject a mobile-data offer: never send one it did not negotiate.
                 if (mobile && !_peerMobileData)
                     throw new InvalidOperationException(
                         "El perfil de datos móviles requiere LINK Control 1.4.125 o superior. Elige otro perfil o actualiza la app.");
+                bool audioEnabled = !mobile && _visionSettings.AudioEnabled && request.Value != "video-only";
                 string offer = lanRequest
                     ? await _visionLanEngine!.StartAsync(
-                        audioEnabled: !mobile && _visionSettings.AudioEnabled && request.Value != "video-only",
+                        audioEnabled: audioEnabled,
                         cancellationToken: sessionToken,
                         bitrate: ParseBitrate(_bitrate),
                         maxSize: _maxSize,
@@ -877,7 +972,8 @@ internal sealed class LinuxControlServer : IAsyncDisposable
                         ParseBitrate(_bitrate),
                         _maxSize,
                         _fps,
-                        mobileData: mobile);
+                        mobileData: mobile,
+                        audioEnabled: audioEnabled);
                 _videoRequested = false;
                 return new ControlReply(ControlProtocol.Version, request.Id, true,
                     lanRequest

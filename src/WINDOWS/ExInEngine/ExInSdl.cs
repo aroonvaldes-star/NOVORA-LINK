@@ -25,8 +25,15 @@ public sealed class ExInSdl : IDisposable
     private const uint SdlEventGamepadTouchpadMotionVE = 0x657;
     private const uint SdlEventGamepadTouchpadUpVE = 0x658;
     private const uint SdlEventJoystickBatteryUpdatedVE = 0x607;
+    private const uint SdlEventJoystickFirstVE = 0x600;
+    private const uint SdlEventJoystickLastVE = 0x6FF;
+    internal const string SdlAutoUpdateJoysticksHintVE = "SDL_AUTO_UPDATE_JOYSTICKS";
+    private static readonly TimeSpan ActiveUpdateIntervalVE = TimeSpan.FromMilliseconds(1);
+    private static readonly TimeSpan IdleUpdateIntervalVE = TimeSpan.FromMilliseconds(250);
 
     private readonly NLServiceNovoraPaths _paths;
+    private readonly AutoResetEvent _pumpWakeVE = new(false);
+    private int _openGamepadsVE;
 
     private IntPtr _libraryVE;
     private SdlSetHintDelegate? _setHintVE;
@@ -47,7 +54,12 @@ public sealed class ExInSdl : IDisposable
     private SdlGetGamepadAxisDelegate? _axisVE;
     private SdlGetGamepadButtonDelegate? _buttonVE;
     private SdlUpdateGamepadsDelegate? _updateVE;
-    private SdlWaitEventTimeoutDelegate? _waitEventTimeoutVE;
+    private SdlFlushEventsDelegate? _flushEventsVE;
+    private SdlAddEventWatchDelegate? _addEventWatchVE;
+    private SdlRemoveEventWatchDelegate? _removeEventWatchVE;
+    private GCHandle _selfHandleVE;
+    private bool _watchInstalledVE;
+    private Channel<ExInEvent>? _eventsVE;
     private SdlSetGamepadEventsEnabledDelegate? _setEventsEnabledVE;
     private SdlFreeDelegate? _freeVE;
     private bool _initializedVE;
@@ -90,21 +102,37 @@ public sealed class ExInSdl : IDisposable
             _axisVE = LoadVE<SdlGetGamepadAxisDelegate>("SDL_GetGamepadAxis");
             _buttonVE = LoadVE<SdlGetGamepadButtonDelegate>("SDL_GetGamepadButton");
             _updateVE = LoadVE<SdlUpdateGamepadsDelegate>("SDL_UpdateGamepads");
-            _waitEventTimeoutVE = LoadVE<SdlWaitEventTimeoutDelegate>("SDL_WaitEventTimeout");
+            _flushEventsVE = LoadVE<SdlFlushEventsDelegate>("SDL_FlushEvents");
+            _addEventWatchVE = LoadVE<SdlAddEventWatchDelegate>("SDL_AddEventWatch");
+            _removeEventWatchVE = LoadVE<SdlRemoveEventWatchDelegate>("SDL_RemoveEventWatch");
             _setEventsEnabledVE = LoadVE<SdlSetGamepadEventsEnabledDelegate>("SDL_SetGamepadEventsEnabled");
             _freeVE = LoadVE<SdlFreeDelegate>("SDL_free");
 
             if (!EnableBackgroundEventsVE((name, value) => _setHintVE(name, value)))
                 throw new InvalidOperationException("SDL3 no permitió habilitar eventos de control en segundo plano.");
+            if (!_setHintVE(SdlAutoUpdateJoysticksHintVE, "0"))
+                throw new InvalidOperationException("SDL3 no permitió reservar la actualización de mandos a ExIn.");
 
-            if (!_initVE(SdlInitGamepadVE))
-                throw new InvalidOperationException("SDL3 no pudo inicializar GAMEPAD.");
+            lock (SdlSharedGate.Gate)
+            {
+                if (!_initVE(SdlInitGamepadVE))
+                    throw new InvalidOperationException("SDL3 no pudo inicializar GAMEPAD.");
 
-            _setEventsEnabledVE(true);
-            _initializedVE = true;
+                _setEventsEnabledVE(true);
+                _eventsVE = Channel.CreateUnbounded<ExInEvent>(new UnboundedChannelOptions
+                {
+                    SingleReader = true,
+                    SingleWriter = false
+                });
+                if (!_selfHandleVE.IsAllocated) _selfHandleVE = GCHandle.Alloc(this);
+                if (!_addEventWatchVE(EventWatchPointerVE, GCHandle.ToIntPtr(_selfHandleVE)))
+                    throw new InvalidOperationException("SDL3 no permitió observar los eventos de mando.");
+                _watchInstalledVE = true;
+                _initializedVE = true;
 
-            // Sincronización única del estado inicial; no es polling.
-            _updateVE();
+                _updateVE();
+                _flushEventsVE(SdlEventJoystickFirstVE, SdlEventJoystickLastVE);
+            }
         }
         catch
         {
@@ -116,7 +144,11 @@ public sealed class ExInSdl : IDisposable
     public IReadOnlyList<uint> GetDetectedIdsVE()
     {
         EnsureInitializedVE();
-        _updateVE!();
+        lock (SdlSharedGate.Gate)
+        {
+            _updateVE!();
+            _flushEventsVE!(SdlEventJoystickFirstVE, SdlEventJoystickLastVE);
+        }
 
         IntPtr ids = _getGamepadsVE!(out int count);
         if (ids == IntPtr.Zero || count <= 0) return Array.Empty<uint>();
@@ -138,49 +170,92 @@ public sealed class ExInSdl : IDisposable
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         EnsureInitializedVE();
-
-        IntPtr eventBuffer =
-            Marshal.AllocHGlobal(
-                128);
-
+        Channel<ExInEvent> events = _eventsVE!;
+        using var pump = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var thread = new Thread(() => PumpGamepadsVE(pump.Token))
+        {
+            IsBackground = true,
+            Name = "NOVORA ExIn SDL",
+            Priority = ThreadPriority.AboveNormal
+        };
+        thread.Start();
         try
         {
             while (!cancellationToken.IsCancellationRequested && !_disposedVE && _initializedVE)
             {
-                // El cerrojo compartido impide que el renderer cierre el vídeo de SDL mientras se espera un evento.
-                bool received;
-                lock (SdlSharedGate.Gate)
+                ExInEvent message;
+                try
                 {
-                    if (_disposedVE || !_initializedVE) break;
-                    received =
-                        _waitEventTimeoutVE!(
-                            eventBuffer,
-                            250);
+                    if (!await events.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false)) break;
+                    if (!events.Reader.TryRead(out message)) continue;
                 }
-
-                if (received &&
-                    TryReadEventVE(
-                        eventBuffer,
-                        out ExInEvent? message) &&
-                    message is not null)
-                {
-                    yield return message.Value;
-                }
-
-                await Task.Yield();
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
+                yield return message;
             }
         }
         finally
         {
-            Marshal.FreeHGlobal(
-                eventBuffer);
+            pump.Cancel();
+            thread.Join(TimeSpan.FromSeconds(1));
         }
+    }
+
+    private void PumpGamepadsVE(CancellationToken cancellationToken)
+    {
+        WaitHandle[] idleWaitHandles = [cancellationToken.WaitHandle, _pumpWakeVE];
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            lock (SdlSharedGate.Gate)
+            {
+                if (_disposedVE || !_initializedVE) return;
+                _updateVE!();
+                _flushEventsVE!(SdlEventJoystickFirstVE, SdlEventJoystickLastVE);
+            }
+
+            if (Volatile.Read(ref _openGamepadsVE) > 0)
+            {
+                if (cancellationToken.WaitHandle.WaitOne(ActiveUpdateIntervalVE)) return;
+            }
+            else
+            {
+                if (WaitHandle.WaitAny(idleWaitHandles, IdleUpdateIntervalVE) == 0) return;
+            }
+        }
+    }
+
+    private static readonly SdlEventFilterDelegate EventWatchDelegateVE = EventWatchVE;
+    private static readonly IntPtr EventWatchPointerVE = Marshal.GetFunctionPointerForDelegate(EventWatchDelegateVE);
+
+    private static byte EventWatchVE(IntPtr userdata, IntPtr eventPointer)
+    {
+        try
+        {
+            if (userdata == IntPtr.Zero || eventPointer == IntPtr.Zero) return 1;
+            if (GCHandle.FromIntPtr(userdata).Target is not ExInSdl owner || owner._disposedVE) return 1;
+            uint type = unchecked((uint)Marshal.ReadInt32(eventPointer, 0));
+            if (type is < SdlEventJoystickFirstVE or > SdlEventJoystickLastVE) return 1;
+            if (TryReadEventVE(eventPointer, out ExInEvent? message) && message is not null)
+            {
+                owner._eventsVE?.Writer.TryWrite(message.Value);
+                if (type == SdlEventGamepadAddedVE) owner._pumpWakeVE.Set();
+            }
+        }
+        catch
+        {
+        }
+        return 1;
     }
 
     public IntPtr OpenVE(uint instanceId)
     {
         EnsureInitializedVE();
-        return _openVE!(instanceId);
+        IntPtr handle = _openVE!(instanceId);
+        if (handle != IntPtr.Zero)
+        {
+            Interlocked.Increment(ref _openGamepadsVE);
+            _pumpWakeVE.Set();
+        }
+        return handle;
     }
 
     public uint GetIdVE(IntPtr gamepad) => _getIdVE!(gamepad);
@@ -270,7 +345,11 @@ public sealed class ExInSdl : IDisposable
     public void CloseVE(IntPtr gamepad)
     {
         if (gamepad != IntPtr.Zero && _closeVE is not null)
+        {
             _closeVE(gamepad);
+            if (Interlocked.Decrement(ref _openGamepadsVE) < 0)
+                Interlocked.Exchange(ref _openGamepadsVE, 0);
+        }
     }
 
     private static bool TryReadEventVE(
@@ -324,7 +403,7 @@ public sealed class ExInSdl : IDisposable
                         ExInTypeEvent.Axis,
                         which,
                         Marshal.ReadByte(eventPointer, 20),
-                        Marshal.ReadInt16(eventPointer, 22),
+                        Marshal.ReadInt16(eventPointer, 24),
                         0,
                         false),
 
@@ -420,15 +499,24 @@ public sealed class ExInSdl : IDisposable
 
     private void CleanupVE()
     {
-        if (_initializedVE)
+        Interlocked.Exchange(ref _openGamepadsVE, 0);
+        lock (SdlSharedGate.Gate)
         {
-            lock (SdlSharedGate.Gate)
+            if (_watchInstalledVE && _removeEventWatchVE is not null && _selfHandleVE.IsAllocated)
             {
+                try { _removeEventWatchVE(EventWatchPointerVE, GCHandle.ToIntPtr(_selfHandleVE)); }
+                catch { }
+            }
+            _watchInstalledVE = false;
+            if (_initializedVE)
+            {
+                try { _flushEventsVE?.Invoke(SdlEventJoystickFirstVE, SdlEventJoystickLastVE); } catch { }
                 try { _quitVE?.Invoke(SdlInitGamepadVE); } catch { }
             }
+            _initializedVE = false;
         }
-
-        _initializedVE = false;
+        _eventsVE?.Writer.TryComplete();
+        if (_selfHandleVE.IsAllocated) _selfHandleVE.Free();
     }
 
     public void Dispose()
@@ -436,7 +524,9 @@ public sealed class ExInSdl : IDisposable
         if (_disposedVE) return;
         // Marcar antes de liberar SDL: el bucle de eventos no debe llamar a la biblioteca descargada.
         _disposedVE = true;
+        _pumpWakeVE.Set();
         CleanupVE();
+        _pumpWakeVE.Dispose();
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -496,10 +586,17 @@ public sealed class ExInSdl : IDisposable
     private delegate void SdlUpdateGamepadsDelegate();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate byte SdlEventFilterDelegate(IntPtr userdata, IntPtr eventPointer);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void SdlFlushEventsDelegate(uint minType, uint maxType);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.I1)]
-    private delegate bool SdlWaitEventTimeoutDelegate(
-        IntPtr eventPointer,
-        int timeoutMs);
+    private delegate bool SdlAddEventWatchDelegate(IntPtr filter, IntPtr userdata);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void SdlRemoveEventWatchDelegate(IntPtr filter, IntPtr userdata);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void SdlSetGamepadEventsEnabledDelegate([MarshalAs(UnmanagedType.I1)] bool enabled);

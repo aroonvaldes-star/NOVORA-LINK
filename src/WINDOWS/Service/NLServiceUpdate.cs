@@ -254,8 +254,9 @@ public sealed class NLServiceUpdate
 
         var tempFolder =
             Path.Combine(
-                Path.GetTempPath(),
-                "NOVORA",
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "NOVORA-LINK",
                 "Updates");
 
         Directory.CreateDirectory(
@@ -509,8 +510,9 @@ public sealed class NLServiceUpdate
     {
         var folder =
             Path.Combine(
-                Path.GetTempPath(),
-                "NOVORA",
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "NOVORA-LINK",
                 "Updates");
 
         Directory.CreateDirectory(
@@ -559,8 +561,8 @@ $arguments = @(
 
 $errorFolder =
     Join-Path `
-        $env:TEMP `
-        'NOVORA'
+        $env:LOCALAPPDATA `
+        'NOVORA-LINK\Updates'
 
 $errorLog =
     Join-Path `
@@ -644,30 +646,66 @@ try {
     }
 
     # ============================================================
-    # VOLVER A VERIFICAR EL HASH JUSTO ANTES DE EJECUTAR
-    # El archivo pudo sustituirse después de la comprobación de la app.
+    # BLOQUEAR LECTURA EXCLUSIVA + VERIFICAR HASH Y AUTHENTICODE
+    # Mantiene FileShare.Read durante la verificación y ejecución
+    # para impedir cualquier sustitución TOCTOU antes de Start-Process.
     # ============================================================
 
-    $actualSha256 =
-        (Get-FileHash `
-            -LiteralPath $installer `
-            -Algorithm SHA256).Hash
+    $lockStream = [System.IO.File]::Open(
+        $installer,
+        [System.IO.FileMode]::Open,
+        [System.IO.FileAccess]::Read,
+        [System.IO.FileShare]::Read)
 
-    if ($actualSha256 -ine '__EXPECTED_SHA256__') {
+    try {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $actualSha256 = [System.BitConverter]::ToString($sha.ComputeHash($lockStream)).Replace('-', '')
+        }
+        finally {
+            $sha.Dispose()
+        }
 
-        throw 'El instalador no coincide con la huella SHA-256 publicada; no se ejecuta.'
+        if ($actualSha256 -ine '__EXPECTED_SHA256__') {
+            throw 'El instalador no coincide con la huella SHA-256 publicada; no se ejecuta.'
+        }
+
+        $installerSig = Get-AuthenticodeSignature -LiteralPath $installer
+        if ($installerSig.Status -in @('HashMismatch', 'NotTrusted', 'Incompatible')) {
+            throw ('Firma Authenticode inválida en el instalador: ' + $installerSig.Status)
+        }
+
+        $requireSigned = ($env:NOVORA_REQUIRE_AUTHENTICODE -eq '1')
+        if ((Test-Path -LiteralPath $novoraExe -PathType Leaf)) {
+            $currentSig = Get-AuthenticodeSignature -LiteralPath $novoraExe
+            if ($currentSig.Status -eq 'Valid') {
+                if ($installerSig.Status -ne 'Valid' -or
+                    $installerSig.SignerCertificate.Subject -ne $currentSig.SignerCertificate.Subject) {
+                    throw 'El instalador no está firmado por el mismo certificado Authenticode que la aplicación actual.'
+                }
+            }
+            elseif ($requireSigned -and $installerSig.Status -ne 'Valid') {
+                throw 'Se exige firma Authenticode válida para ejecutar el instalador.'
+            }
+        }
+        elseif ($requireSigned -and $installerSig.Status -ne 'Valid') {
+            throw 'Se exige firma Authenticode válida para ejecutar el instalador.'
+        }
+
+        # ============================================================
+        # INSTALAR (con $lockStream retenido en FileShare.Read)
+        # ============================================================
+
+        $installProcess =
+            Start-Process `
+                -FilePath $installer `
+                -ArgumentList $arguments `
+                -Wait `
+                -PassThru
     }
-
-    # ============================================================
-    # INSTALAR
-    # ============================================================
-
-    $installProcess =
-        Start-Process `
-            -FilePath $installer `
-            -ArgumentList $arguments `
-            -Wait `
-            -PassThru
+    finally {
+        $lockStream.Dispose()
+    }
 
     if ($installProcess.ExitCode -ne 0) {
 

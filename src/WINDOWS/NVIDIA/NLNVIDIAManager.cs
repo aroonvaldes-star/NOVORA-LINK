@@ -73,12 +73,14 @@ public sealed class NLNVIDIAManager
         {
             bool running = _videoVE?.State == VEVideoStates.Streaming;
             bool active = running && _videoVE!.NvdecActive && _videoVE.Stats.FramesDecoded > 0;
+            var policy = NLNVIDIAPolicy.BuildVE(_profileVE, capabilities);
             var pipeline = active
                 ? new NLNVIDIAPipeline(_sessionProfileVE, true, false, false, false, false, 2)
-                : NLNVIDIAPolicy.BuildVE(_profileVE, capabilities);
+                : policy with { UseNvdec = false };
             string backend = running ? _videoVE!.DecoderName : _videoVE is null ? capabilities.Backend : "Sin decoder";
             string detail = active ? $"NVDEC activo ({backend}); transferencia a CPU."
                 : running ? $"Decoder: {backend}; NVDEC no activo."
+                : policy.UseNvdec ? "NVDEC disponible (en espera de sesión de video)."
                 : "Sin decodificación de video activa.";
             if (_videoVE?.DecoderFallbackReason is string reason) detail += $" Fallback: {reason}";
             status = new(capabilities with { Backend = backend }, pipeline, DateTimeOffset.UtcNow,

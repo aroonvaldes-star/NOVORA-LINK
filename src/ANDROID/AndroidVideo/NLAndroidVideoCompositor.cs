@@ -60,13 +60,14 @@ internal sealed class NLAndroidVideoCompositor : Java.Lang.Object,
             ?? throw new InvalidOperationException("El compositor no creó la superficie de captura.");
     }
 
-    public Task UpdateSourceAsync(int width, int height, int rotationDegrees,
+    public async Task UpdateSourceAsync(int width, int height, int rotationDegrees,
         CancellationToken cancellationToken)
     {
         if (_disposed)
             throw new ObjectDisposedException(nameof(NLAndroidVideoCompositor));
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
+        await using CancellationTokenRegistration registration =
+            cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
         _handler!.Post(() =>
         {
             try
@@ -77,7 +78,7 @@ internal sealed class NLAndroidVideoCompositor : Java.Lang.Object,
             }
             catch (Exception ex) { completion.TrySetException(ex); }
         });
-        return completion.Task;
+        await completion.Task.ConfigureAwait(false);
     }
 
     public void OnFrameAvailable(SurfaceTexture? surfaceTexture)

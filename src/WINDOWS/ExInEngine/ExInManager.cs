@@ -883,13 +883,25 @@ public sealed class ExInManager : IAsyncDisposable
 
     private async Task RunOutputLoopVEAsync(CancellationToken cancellationToken)
     {
-        // The fallback wait and the HID pipe scheduling follow the system timer resolution.
-        using IDisposable timerResolution = NLServiceTimerResolution.Acquire();
+        // Solo se eleva la resolución global a 1 ms y el bucle de 8 ms cuando hay al menos un mando abierto.
+        IDisposable? timerResolution = null;
         try
         {
             while (true)
             {
-                await _outputWakeVE.WaitAsync(OutputFallbackIntervalVE, cancellationToken).ConfigureAwait(false);
+                bool hasControllers;
+                lock (_gateVE) hasControllers = _slotsVE.Count > 0;
+                if (hasControllers)
+                {
+                    timerResolution ??= NLServiceTimerResolution.Acquire();
+                    await _outputWakeVE.WaitAsync(OutputFallbackIntervalVE, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    timerResolution?.Dispose();
+                    timerResolution = null;
+                    await _outputWakeVE.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
                 // Removal, rebinding and mode changes hold the same semaphore.
                 // No output generation can be disposed between this snapshot and send.
                 await _modeTransitionVE.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -934,6 +946,10 @@ public sealed class ExInManager : IAsyncDisposable
         catch (Exception ex)
         {
             FailWorkerVE(ex);
+        }
+        finally
+        {
+            timerResolution?.Dispose();
         }
     }
 
@@ -1065,6 +1081,7 @@ public sealed class ExInManager : IAsyncDisposable
                 _slotsVE[id] = new ExInSlot(
                     handle, device, state, physicalName, null,
                     generation, pointerCompanion, pointer);
+                WakeOutputVE();
             }
 
             PublishBatteryAlertVE(batteryAlert);

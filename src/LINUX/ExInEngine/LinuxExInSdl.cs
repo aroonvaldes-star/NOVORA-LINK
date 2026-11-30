@@ -32,11 +32,13 @@ public sealed class ExInSdl : IDisposable
     private const uint SdlEventJoystickLastVE = 0x6FF;
     internal const string SdlAutoUpdateJoysticksHintVE = "SDL_AUTO_UPDATE_JOYSTICKS";
     internal const string SdlLibraryNameVE = "libSDL3.so.0";
-    // 1 ms entre actualizaciones: SDL_UpdateGamepads lee evdev sin bloquear; el mando
-    // típico informa a 125–1000 Hz, así que el retardo añadido queda por debajo de 1 ms.
-    private static readonly TimeSpan UpdateIntervalVE = TimeSpan.FromMilliseconds(1);
+    // 1 ms con mandos abiertos; 250 ms en reposo sin mandos para no despertar la CPU a 1000 Hz.
+    private static readonly TimeSpan ActiveUpdateIntervalVE = TimeSpan.FromMilliseconds(1);
+    private static readonly TimeSpan IdleUpdateIntervalVE = TimeSpan.FromMilliseconds(250);
 
     private readonly NLServiceNovoraPaths _paths;
+    private readonly AutoResetEvent _pumpWakeVE = new(false);
+    private int _openGamepadsVE;
 
     private IntPtr _libraryVE;
     private SdlSetHintDelegate? _setHintVE;
@@ -204,6 +206,7 @@ public sealed class ExInSdl : IDisposable
 
     private void PumpGamepadsVE(CancellationToken cancellationToken)
     {
+        WaitHandle[] idleWaitHandles = [cancellationToken.WaitHandle, _pumpWakeVE];
         while (!cancellationToken.IsCancellationRequested)
         {
             lock (SdlSharedGate.Gate)
@@ -214,7 +217,15 @@ public sealed class ExInSdl : IDisposable
                 // Ya copiados: retirarlos impide que el renderer los consuma o que la cola crezca.
                 _flushEventsVE!(SdlEventJoystickFirstVE, SdlEventJoystickLastVE);
             }
-            if (cancellationToken.WaitHandle.WaitOne(UpdateIntervalVE)) return;
+
+            if (Volatile.Read(ref _openGamepadsVE) > 0)
+            {
+                if (cancellationToken.WaitHandle.WaitOne(ActiveUpdateIntervalVE)) return;
+            }
+            else
+            {
+                if (WaitHandle.WaitAny(idleWaitHandles, IdleUpdateIntervalVE) == 0) return;
+            }
         }
     }
 
@@ -231,7 +242,10 @@ public sealed class ExInSdl : IDisposable
             uint type = unchecked((uint)Marshal.ReadInt32(eventPointer, 0));
             if (type is < SdlEventJoystickFirstVE or > SdlEventJoystickLastVE) return 1;
             if (TryReadEventVE(eventPointer, out ExInEvent? message) && message is not null)
+            {
                 owner._eventsVE?.Writer.TryWrite(message.Value);
+                if (type == SdlEventGamepadAddedVE) owner._pumpWakeVE.Set();
+            }
         }
         catch
         {
@@ -243,7 +257,13 @@ public sealed class ExInSdl : IDisposable
     public IntPtr OpenVE(uint instanceId)
     {
         EnsureInitializedVE();
-        return _openVE!(instanceId);
+        IntPtr handle = _openVE!(instanceId);
+        if (handle != IntPtr.Zero)
+        {
+            Interlocked.Increment(ref _openGamepadsVE);
+            _pumpWakeVE.Set();
+        }
+        return handle;
     }
 
     public uint GetIdVE(IntPtr gamepad) => _getIdVE!(gamepad);
@@ -333,7 +353,11 @@ public sealed class ExInSdl : IDisposable
     public void CloseVE(IntPtr gamepad)
     {
         if (gamepad != IntPtr.Zero && _closeVE is not null)
+        {
             _closeVE(gamepad);
+            if (Interlocked.Decrement(ref _openGamepadsVE) < 0)
+                Interlocked.Exchange(ref _openGamepadsVE, 0);
+        }
     }
 
     private static bool TryReadEventVE(
@@ -483,6 +507,7 @@ public sealed class ExInSdl : IDisposable
 
     private void CleanupVE()
     {
+        Interlocked.Exchange(ref _openGamepadsVE, 0);
         lock (SdlSharedGate.Gate)
         {
             if (_watchInstalledVE && _selfHandleVE.IsAllocated)
@@ -507,7 +532,9 @@ public sealed class ExInSdl : IDisposable
         if (_disposedVE) return;
         // Marcar antes de liberar SDL: el bucle de eventos no debe llamar a la biblioteca descargada.
         _disposedVE = true;
+        _pumpWakeVE.Set();
         CleanupVE();
+        _pumpWakeVE.Dispose();
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

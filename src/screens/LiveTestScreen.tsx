@@ -26,27 +26,32 @@ export const LiveTestScreen: React.FC<LiveTestScreenProps> = ({ onShowToast }) =
   const [isGamepadReal, setIsGamepadReal] = useState(false);
   const isDraggingL = useRef(false);
   const isDraggingR = useRef(false);
+  const timersRef = useRef<number[]>([]);
 
-  // Poll real gamepads if available, otherwise gentle realistic demonstration simulation
+  useEffect(() => () => {
+    timersRef.current.forEach((id) => clearTimeout(id));
+    timersRef.current = [];
+  }, []);
+
+  // Poll real gamepads if available; compare before setState to avoid 60–240 Hz idle re-renders
   useEffect(() => {
     let animId: number;
     let angle = 0;
+    let lastSimUpdate = 0;
 
-    const checkGamepads = () => {
+    const checkGamepads = (now: number) => {
       const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
       const gp = gamepads && (gamepads[0] || gamepads[1] || gamepads[2] || gamepads[3]);
 
       if (gp && gp.connected) {
-        setIsGamepadReal(true);
-        // Map axes
+        setIsGamepadReal((prev) => (prev ? prev : true));
         const lx = Number(gp.axes[0]?.toFixed(2) || 0);
         const ly = Number(gp.axes[1]?.toFixed(2) || 0);
         const rx = Number(gp.axes[2]?.toFixed(2) || 0);
         const ry = Number(gp.axes[3]?.toFixed(2) || 0);
-        setStickL({ x: lx, y: ly });
-        setStickR({ x: rx, y: ry });
+        setStickL((prev) => (prev.x === lx && prev.y === ly ? prev : { x: lx, y: ly }));
+        setStickR((prev) => (prev.x === rx && prev.y === ry ? prev : { x: rx, y: ry }));
 
-        // Map buttons
         const btnA = gp.buttons[0]?.pressed || false;
         const btnB = gp.buttons[1]?.pressed || false;
         const btnX = gp.buttons[2]?.pressed || false;
@@ -63,11 +68,15 @@ export const LiveTestScreen: React.FC<LiveTestScreenProps> = ({ onShowToast }) =
         const dLeft = gp.buttons[14]?.pressed || false;
         const dRight = gp.buttons[15]?.pressed || false;
 
-        setLtVal(btnLt);
-        setRtVal(btnRt);
-        setLbPressed(btnLb);
-        setRbPressed(btnRb);
-        setDpad({ up: dUp, down: dDown, left: dLeft, right: dRight });
+        setLtVal((prev) => (prev === btnLt ? prev : btnLt));
+        setRtVal((prev) => (prev === btnRt ? prev : btnRt));
+        setLbPressed((prev) => (prev === btnLb ? prev : btnLb));
+        setRbPressed((prev) => (prev === btnRb ? prev : btnRb));
+        setDpad((prev) =>
+          prev.up === dUp && prev.down === dDown && prev.left === dLeft && prev.right === dRight
+            ? prev
+            : { up: dUp, down: dDown, left: dLeft, right: dRight }
+        );
 
         const pressedList: { [k: string]: boolean } = {};
         if (btnA) pressedList.a = true;
@@ -76,28 +85,36 @@ export const LiveTestScreen: React.FC<LiveTestScreenProps> = ({ onShowToast }) =
         if (btnY) pressedList.y = true;
         if (btnView) pressedList.view = true;
         if (btnMenu) pressedList.menu = true;
-        setActiveButtons(pressedList);
+        setActiveButtons((prev) => {
+          const prevKeys = Object.keys(prev).filter((k) => prev[k]);
+          const nextKeys = Object.keys(pressedList);
+          if (prevKeys.length === nextKeys.length && nextKeys.every((k) => prev[k])) return prev;
+          return pressedList;
+        });
 
-        if (btnA) setLastPressed('A (Presionado)');
-        else if (btnB) setLastPressed('B (Presionado)');
-        else if (btnX) setLastPressed('X (Presionado)');
-        else if (btnY) setLastPressed('Y (Presionado)');
-        else if (btnLb) setLastPressed('LB (Presionado)');
-        else if (btnRb) setLastPressed('RB (Presionado)');
+        let nextLabel: string | null = null;
+        if (btnA) nextLabel = 'A (Presionado)';
+        else if (btnB) nextLabel = 'B (Presionado)';
+        else if (btnX) nextLabel = 'X (Presionado)';
+        else if (btnY) nextLabel = 'Y (Presionado)';
+        else if (btnLb) nextLabel = 'LB (Presionado)';
+        else if (btnRb) nextLabel = 'RB (Presionado)';
+        if (nextLabel !== null) setLastPressed((prev) => (prev === nextLabel ? prev : nextLabel!));
       } else {
-        setIsGamepadReal(false);
-        // Simulation animation if not manually dragging
-        if (!isDraggingL.current && !isDraggingR.current) {
-          angle += 0.04;
-          const simX = Math.sin(angle) * 0.7;
-          const simY = Math.cos(angle * 0.8) * 0.6;
-          setStickL({ x: Number(simX.toFixed(2)), y: Number(simY.toFixed(2)) });
+        setIsGamepadReal((prev) => (prev ? false : prev));
+        // Throttle idle demo animation to ~20 Hz instead of every rAF frame
+        if (!isDraggingL.current && !isDraggingR.current && now - lastSimUpdate >= 50) {
+          lastSimUpdate = now;
+          angle += 0.12;
+          const simX = Number((Math.sin(angle) * 0.7).toFixed(2));
+          const simY = Number((Math.cos(angle * 0.8) * 0.6).toFixed(2));
+          setStickL((prev) => (prev.x === simX && prev.y === simY ? prev : { x: simX, y: simY }));
 
-          const simLt = Math.abs(Math.sin(angle * 0.5) * 85 + 5);
-          setLtVal(Math.round(simLt));
+          const simLt = Math.round(Math.abs(Math.sin(angle * 0.5) * 85 + 5));
+          setLtVal((prev) => (prev === simLt ? prev : simLt));
 
-          const simRt = Math.abs(Math.cos(angle * 0.3) * 60);
-          setRtVal(Math.round(simRt));
+          const simRt = Math.round(Math.abs(Math.cos(angle * 0.3) * 60));
+          setRtVal((prev) => (prev === simRt ? prev : simRt));
         }
       }
 
@@ -108,37 +125,44 @@ export const LiveTestScreen: React.FC<LiveTestScreenProps> = ({ onShowToast }) =
     return () => cancelAnimationFrame(animId);
   }, []);
 
+  const scheduleTimeout = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms);
+    timersRef.current.push(id);
+  };
+
   // Trigger button click simulation
   const handlePressButton = (name: string) => {
     setActiveButtons((prev) => ({ ...prev, [name]: true }));
     setLastPressed(`${name.toUpperCase()} (Presionado)`);
-    setTimeout(() => {
+    scheduleTimeout(() => {
       setActiveButtons((prev) => ({ ...prev, [name]: false }));
     }, 250);
   };
 
   // Calibration Wizard run
   const handleStartCalibration = () => {
+    timersRef.current.forEach((id) => clearTimeout(id));
+    timersRef.current = [];
     setCalibrating(true);
     setActiveCalibStep(1);
     onShowToast('Paso 1: Suelte ambos joysticks para centro neutro...');
 
-    setTimeout(() => {
+    scheduleTimeout(() => {
       setActiveCalibStep(2);
       onShowToast('Paso 2: Gire ambos joysticks 360° en sus bordes...');
     }, 2000);
 
-    setTimeout(() => {
+    scheduleTimeout(() => {
       setActiveCalibStep(3);
       onShowToast('Paso 3: Presione LT / RT al máximo fondo...');
     }, 4500);
 
-    setTimeout(() => {
+    scheduleTimeout(() => {
       setActiveCalibStep(4);
       onShowToast('Paso 4: Calculando y guardando perfil...');
     }, 6500);
 
-    setTimeout(() => {
+    scheduleTimeout(() => {
       setCalibrating(false);
       onShowToast('Calibración completada con éxito • Curva de respuesta optimizada');
     }, 8500);

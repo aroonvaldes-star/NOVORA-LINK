@@ -24,6 +24,7 @@ public sealed class App : Application
             var window = new MainWindow();
             desktop.MainWindow = window;
             // Only the real application connects automatically; UI tests build windows without it.
+            VisionEngine.LinuxVisionAcceleration.WarmUpDefaultBackend();
             window.StartAutomaticConnection();
         }
 

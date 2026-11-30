@@ -56,17 +56,21 @@ export const ArchivosMultimediaScreen: React.FC<ArchivosMultimediaScreenProps> =
     return () => clearInterval(interval);
   }, [isRecording]);
 
-  // Transfer simulation progress
+  // Transfer simulation progress (stops automatically when complete)
   useEffect(() => {
-    if (transferPaused || transferCanceled) return;
+    if (transferPaused || transferCanceled || transferProgress >= 100) return;
     const interval = setInterval(() => {
       setTransferProgress((p) => {
-        if (p >= 100) return 100;
-        return Number((p + 0.3).toFixed(1));
+        const next = Number((p + 0.3).toFixed(1));
+        if (next >= 100) {
+          clearInterval(interval);
+          return 100;
+        }
+        return next;
       });
     }, 300);
     return () => clearInterval(interval);
-  }, [transferPaused, transferCanceled]);
+  }, [transferPaused, transferCanceled, transferProgress >= 100]);
 
   const formatTimer = (totalSeconds: number) => {
     const hrs = Math.floor(totalSeconds / 3600);

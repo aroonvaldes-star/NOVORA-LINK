@@ -16,14 +16,14 @@ internal static class NLAndroidUITheme
 
     internal static readonly NLAndroidUIPalette Dark = new(
         "#0A0F11", "#171C1E", "#20282C", "#2B3A40",
-        "#FFFFFF", "#91A2AA", "#00DCE8", "#071319",
-        "#0F1416", "#91A2AA", "#20D982", "#F2B84B", "#FF6670",
-        8, 16, 48);
+        "#FFFFFF", "#91A2AA", "#35D7E9", "#071319",
+        "#0F1416", "#91A2AA", "#2ED192", "#F2B84B", "#FF6670",
+        12, 16, 48);
 
     internal static readonly NLAndroidUIPalette Light = new(
         "#F4F6FB", "#FFFFFF", "#EDF1F8", "#D7DDE8",
-        "#121722", "#657087", "#304FFE", "#FFFFFF",
-        "#FFFFFF", "#657087", "#16845B", "#976C00", "#B3262E",
+        "#121722", "#657087", "#2443E6", "#FFFFFF",
+        "#FFFFFF", "#657087", "#0F6B48", "#976C00", "#B3262E",
         12, 16, 48);
 
     internal static bool IsDark(Context context) =>

@@ -6,6 +6,11 @@ namespace NOVORA.Linux.VisionEngine;
 internal interface ILinuxVideoRenderer
 {
     void Present(byte[] rgba, int width, int height);
+    byte[] PresentSwap(byte[] rgba, int width, int height)
+    {
+        Present(rgba, width, height);
+        return rgba;
+    }
 }
 
 internal sealed class LinuxSdlVideoRenderer : ILinuxVideoRenderer, IDisposable
@@ -69,6 +74,7 @@ internal sealed class LinuxSdlVideoRenderer : ILinuxVideoRenderer, IDisposable
     private bool _closed;
     private float _wheelHorizontal, _wheelVertical, _wheelX, _wheelY;
     private long _nextWheelAt;
+    private int _wheelDrainQueued;
     public event Action<byte[]>? Input;
     public event Action? Closed;
     /// <summary>Ctrl+C (true) or Ctrl+V (false) in the video window; owned by ExchangeVE, never sent to Android as keys.</summary>
@@ -76,10 +82,16 @@ internal sealed class LinuxSdlVideoRenderer : ILinuxVideoRenderer, IDisposable
     /// <summary>Files or folders dropped on the video window (SDL_EVENT_DROP_*), raised once per drop gesture.</summary>
     public event Action<string[]>? FilesDropped;
     public string? InputError { get; private set; }
-    // Copia propia del último fotograma para capturas: el decoder reutiliza su buffer entre fotogramas.
-    private readonly object _snapshotGate = new();
-    private byte[]? _snapshot;
-    private int _snapshotWidth, _snapshotHeight;
+    // Triple-buffer sin copia por fotograma: el decoder intercambia su buffer con _spareFrame/_pendingFrame,
+    // la UI presenta el más reciente (latest-frame-wins) y _presentedFrame sirve también para capturas.
+    private readonly object _frameGate = new();
+    private byte[]? _pendingFrame;
+    private int _pendingWidth, _pendingHeight;
+    private byte[]? _presentedFrame;
+    private int _presentedWidth, _presentedHeight;
+    private byte[]? _spareFrame;
+    private int _presentQueued;
+    private Exception? _renderError;
     private readonly List<string> _drop = new();
     private bool _vsync;
 
@@ -161,36 +173,176 @@ internal sealed class LinuxSdlVideoRenderer : ILinuxVideoRenderer, IDisposable
 
     public void Present(byte[] rgba, int width, int height)
     {
+        ValidateFrame(rgba, width, height);
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            PresentOnUi(rgba, width, height);
+            lock (_frameGate)
+            {
+                if (_presentedFrame is null || _presentedFrame.Length != rgba.Length)
+                    _presentedFrame = new byte[rgba.Length];
+                Buffer.BlockCopy(rgba, 0, _presentedFrame, 0, rgba.Length);
+                _presentedWidth = width;
+                _presentedHeight = height;
+            }
+            return;
+        }
+
+        byte[] copy;
+        lock (_frameGate)
+        {
+            if (_pendingFrame is not null && _pendingFrame.Length == rgba.Length)
+            {
+                copy = _pendingFrame;
+                _pendingFrame = null;
+            }
+            else if (_spareFrame is not null && _spareFrame.Length == rgba.Length)
+            {
+                copy = _spareFrame;
+                _spareFrame = null;
+            }
+            else
+            {
+                copy = new byte[rgba.Length];
+            }
+        }
+        Buffer.BlockCopy(rgba, 0, copy, 0, rgba.Length);
+        EnqueueFrame(copy, width, height);
+    }
+
+    /// <summary>
+    /// Intercambia el buffer del decoder con un buffer libre sin copiar bytes y publica el fotograma
+    /// más reciente al hilo de UI sin bloquear la lectura de FFmpeg.
+    /// </summary>
+    public byte[] PresentSwap(byte[] rgba, int width, int height)
+    {
+        ValidateFrame(rgba, width, height);
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            PresentOnUi(rgba, width, height);
+            lock (_frameGate)
+            {
+                byte[]? recycle = _spareFrame is not null && _spareFrame.Length == rgba.Length
+                    ? _spareFrame
+                    : _presentedFrame is not null && _presentedFrame.Length == rgba.Length
+                        ? _presentedFrame
+                        : null;
+                if (ReferenceEquals(recycle, _spareFrame))
+                    _spareFrame = null;
+                else
+                    _spareFrame = _presentedFrame;
+                _presentedFrame = rgba;
+                _presentedWidth = width;
+                _presentedHeight = height;
+                return recycle ?? new byte[rgba.Length];
+            }
+        }
+
+        return EnqueueFrame(rgba, width, height);
+    }
+
+    private void ValidateFrame(byte[] rgba, int width, int height)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(rgba);
         if (width <= 0 || height <= 0 || rgba.Length != checked(width * height * 4))
             throw new InvalidDataException("El frame RGBA de VisionEngine tiene dimensiones inválidas.");
+        if (_closed)
+            throw new IOException("Se cerró la ventana de VisionEngine.");
+        Exception? error = Volatile.Read(ref _renderError);
+        if (error is not null)
+            throw error;
+    }
 
-        // El decoder reutiliza su buffer: se guarda una copia para las capturas, sin asignar memoria por fotograma.
-        lock (_snapshotGate)
+    private byte[] EnqueueFrame(byte[] incoming, int width, int height)
+    {
+        byte[]? recycle;
+        lock (_frameGate)
         {
-            if (_snapshot is null || _snapshot.Length != rgba.Length)
-                _snapshot = new byte[rgba.Length];
-            Buffer.BlockCopy(rgba, 0, _snapshot, 0, rgba.Length);
-            _snapshotWidth = width;
-            _snapshotHeight = height;
+            if (_pendingFrame is not null && _pendingFrame.Length == incoming.Length)
+            {
+                // Si la UI aún no ha consumido el fotograma anterior, se descarta y se reutiliza su buffer.
+                recycle = _pendingFrame;
+            }
+            else if (_spareFrame is not null && _spareFrame.Length == incoming.Length)
+            {
+                recycle = _spareFrame;
+                _spareFrame = null;
+            }
+            else
+            {
+                recycle = null;
+            }
+            _pendingFrame = incoming;
+            _pendingWidth = width;
+            _pendingHeight = height;
         }
-        InvokeOnUi(() => PresentOnUi(rgba, width, height));
+
+        if (Interlocked.Exchange(ref _presentQueued, 1) == 0)
+            Dispatcher.UIThread.Post(DrainPendingFrameOnUi, DispatcherPriority.Render);
+
+        return recycle ?? new byte[incoming.Length];
+    }
+
+    private void DrainPendingFrameOnUi()
+    {
+        Volatile.Write(ref _presentQueued, 0);
+        if (_disposed || _closed)
+            return;
+
+        byte[]? frame;
+        int width, height;
+        lock (_frameGate)
+        {
+            frame = _pendingFrame;
+            width = _pendingWidth;
+            height = _pendingHeight;
+            _pendingFrame = null;
+        }
+
+        if (frame is null)
+            return;
+
+        try
+        {
+            PresentOnUi(frame, width, height);
+        }
+        catch (Exception ex) when (!_disposed && !_closed)
+        {
+            Interlocked.CompareExchange(ref _renderError, ex, null);
+        }
+        finally
+        {
+            bool hasMore;
+            lock (_frameGate)
+            {
+                if (_presentedFrame is not null && _presentedFrame.Length == frame.Length)
+                    _spareFrame = _presentedFrame;
+                _presentedFrame = frame;
+                _presentedWidth = width;
+                _presentedHeight = height;
+                hasMore = _pendingFrame is not null;
+            }
+
+            if (hasMore && !_disposed && !_closed && Interlocked.Exchange(ref _presentQueued, 1) == 0)
+                Dispatcher.UIThread.Post(DrainPendingFrameOnUi, DispatcherPriority.Render);
+        }
     }
 
     /// <summary>Last decoded frame (RGBA, visible orientation) for still captures.</summary>
     public bool TryGetLastFrame(out byte[] rgba, out int width, out int height)
     {
-        lock (_snapshotGate)
+        lock (_frameGate)
         {
-            if (_snapshot is null)
+            byte[]? source = _pendingFrame ?? _presentedFrame;
+            if (source is null)
             {
                 (rgba, width, height) = (Array.Empty<byte>(), 0, 0);
                 return false;
             }
-            rgba = (byte[])_snapshot.Clone();
-            width = _snapshotWidth;
-            height = _snapshotHeight;
+            rgba = (byte[])source.Clone();
+            width = ReferenceEquals(source, _pendingFrame) ? _pendingWidth : _presentedWidth;
+            height = ReferenceEquals(source, _pendingFrame) ? _pendingHeight : _presentedHeight;
             return true;
         }
     }
@@ -312,18 +464,13 @@ internal sealed class LinuxSdlVideoRenderer : ILinuxVideoRenderer, IDisposable
 
     private void EnsureSurface(int width, int height)
     {
-        if (_renderer != IntPtr.Zero && _width == width && _height == height)
+        if (_renderer != IntPtr.Zero && _texture != IntPtr.Zero && _width == width && _height == height)
             return;
 
         if (_texture != IntPtr.Zero)
         {
             _destroyTexture(_texture);
             _texture = IntPtr.Zero;
-        }
-        if (_renderer != IntPtr.Zero)
-        {
-            _destroyRenderer(_renderer);
-            _renderer = IntPtr.Zero;
         }
 
         if (_window == IntPtr.Zero)
@@ -343,17 +490,20 @@ internal sealed class LinuxSdlVideoRenderer : ILinuxVideoRenderer, IDisposable
             if (_settings.RemoteInput && !_startTextInput(_window))
                 throw CreateException("SDL_StartTextInput");
         }
-        string? rendererName = Environment.GetEnvironmentVariable("NOVORA_SDL_RENDERER");
-        if (string.IsNullOrWhiteSpace(rendererName))
-            rendererName = null;
-        else
-            rendererName = rendererName.Trim();
-        _renderer = _createRenderer(_window, rendererName);
         if (_renderer == IntPtr.Zero)
-            throw CreateException("SDL_CreateRenderer");
-        Backend = Marshal.PtrToStringUTF8(_getRendererName(_renderer)) ?? "Unknown";
-        if (_vsync && !_setRenderVSync(_renderer, 1))
-            throw CreateException("El renderer seleccionado no admite sincronización de presentación");
+        {
+            string? rendererName = Environment.GetEnvironmentVariable("NOVORA_SDL_RENDERER");
+            if (string.IsNullOrWhiteSpace(rendererName))
+                rendererName = null;
+            else
+                rendererName = rendererName.Trim();
+            _renderer = _createRenderer(_window, rendererName);
+            if (_renderer == IntPtr.Zero)
+                throw CreateException("SDL_CreateRenderer");
+            Backend = Marshal.PtrToStringUTF8(_getRendererName(_renderer)) ?? "Unknown";
+            if (_vsync && !_setRenderVSync(_renderer, 1))
+                throw CreateException("El renderer seleccionado no admite sincronización de presentación");
+        }
 
         uint pixelFormat = _getPixelFormatForMasks(32,
             0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000);
@@ -485,6 +635,24 @@ internal sealed class LinuxSdlVideoRenderer : ILinuxVideoRenderer, IDisposable
         FlushWindowPlacement();
     }
 
+    private void ScheduleWheelDrain(long delayMs)
+    {
+        if (_closed || _disposed) return;
+        if (Interlocked.CompareExchange(ref _wheelDrainQueued, 1, 0) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay((int)Math.Clamp(delayMs, 1L, 100L)).ConfigureAwait(false);
+            }
+            finally
+            {
+                Volatile.Write(ref _wheelDrainQueued, 0);
+            }
+            RequestPump();
+        });
+    }
+
     private void StopEventPump()
     {
         _displayWake?.Dispose();
@@ -582,6 +750,10 @@ internal sealed class LinuxSdlVideoRenderer : ILinuxVideoRenderer, IDisposable
                 _input.Scroll(_wheelX, _wheelY, _wheelHorizontal, _wheelVertical, false);
                 _wheelHorizontal = _wheelVertical = 0;
                 _nextWheelAt = Environment.TickCount64 + 80;
+            }
+            else if (_wheelHorizontal != 0 || _wheelVertical != 0)
+            {
+                ScheduleWheelDrain(Math.Max(1L, _nextWheelAt - Environment.TickCount64));
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

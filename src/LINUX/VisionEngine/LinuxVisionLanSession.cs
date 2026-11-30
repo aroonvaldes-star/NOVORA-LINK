@@ -106,7 +106,7 @@ internal sealed class LinuxVisionLanSession : IAsyncDisposable
 
         try
         {
-            await Task.WhenAll(files is null ? [video, control] : new[] { video, control, files }).ConfigureAwait(false);
+            await Task.WhenAll(video, control).ConfigureAwait(false);
             Stream? audioStream = null;
             bool audioDegraded = false;
             if (audio is not null)
@@ -124,11 +124,27 @@ internal sealed class LinuxVisionLanSession : IAsyncDisposable
                 }
             }
 
+            Stream? filesStream = null;
+            if (files is not null)
+            {
+                try
+                {
+                    filesStream = await files.WaitAsync(OptionalChannelGrace, linked.Token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is TimeoutException or IOException or InvalidDataException ||
+                                           ex is OperationCanceledException && !linked.IsCancellationRequested)
+                {
+                    await _files.DisposeAsync().ConfigureAwait(false);
+                    await ObserveFailureAsync(files).ConfigureAwait(false);
+                }
+            }
+
             return new LinuxVisionLanStreams(
                 await video.ConfigureAwait(false),
                 await control.ConfigureAwait(false),
                 audioStream,
-                audioDegraded, files is null ? null : await files.ConfigureAwait(false));
+                audioDegraded,
+                filesStream);
         }
         catch
         {

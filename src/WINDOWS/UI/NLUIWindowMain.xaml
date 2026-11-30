@@ -32,9 +32,9 @@
             BorderThickness="1">
         <Grid x:Name="ShellRoot14" Loaded="ShellRoot_Loaded">
             <Grid.RowDefinitions>
-                <RowDefinition Height="54"/>
-                <RowDefinition Height="56"/>
-                <RowDefinition Height="46"/>
+                <RowDefinition Height="60"/>
+                <RowDefinition Height="80"/>
+                <RowDefinition Height="32"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -49,16 +49,45 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False" Height="54" Margin="-17,0,-11,0">
-                        <Image Source="{DynamicResource NovoraTitleEmblemSource}"
-                               Width="58" Height="56" Stretch="Uniform"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False" Height="54" Margin="0,0,0,0">
                         <Image Source="{DynamicResource NovoraTitleWordmarkSource}"
-                               Width="156" Height="42" Margin="8,0,0,0" Stretch="Uniform"/>
+                               Width="176" Height="40" Stretch="Uniform"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2"
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center" Height="44">
+                        <Button x:Name="BrandThemeToggle14"
+                                Click="BrandThemeToggle14_Click"
+                                Height="32"
+                                Padding="12,0"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center"
+                                Background="#0F1D22"
+                                BorderBrush="#35D7E9"
+                                BorderThickness="1.5"
+                                Cursor="Hand"
+                                ToolTip="Cambiar tema (Luna: Dark Carbon · Sol: Platinum Air)">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            CornerRadius="16"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path x:Name="BrandThemeIcon14"
+                                      Data="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
+                                      Fill="#35D7E9" Stroke="#35D7E9" StrokeThickness="1.2"
+                                      Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0"/>
+                                <TextBlock x:Name="BrandThemeLabel14" Text="Dark" FontSize="11" FontWeight="Bold"
+                                           Foreground="#E6F7FA" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button AutomationProperties.Name="Minimizar NOVORA"
                                 ToolTip="Minimizar"
                                 Style="{StaticResource NvWindowButtonStyle}"
@@ -92,52 +121,52 @@
                     Background="{DynamicResource TitleBarBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Button x:Name="NavHome14" Tag="Home" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="112">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="&#xE80F;" Style="{StaticResource NvNavigationIconStyle}"/>
-                            <TextBlock Text="Inicio" VerticalAlignment="Center"/>
+                    <Button x:Name="NavStreaming14" Tag="Streaming" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="124" Height="68" Margin="3,0">
+                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE714;" FontSize="22" HorizontalAlignment="Center" Margin="0,0,0,4" Style="{StaticResource NvNavigationIconStyle}"/>
+                            <TextBlock Text="LIVE / REC" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavScreen14" Tag="Screen" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="144">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE714;" Style="{StaticResource NvNavigationIconStyle}"/>
-                            <TextBlock Text="VisionEngine" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    <Button x:Name="NavGameInput14" Tag="GameInput" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="128" Height="68" Margin="3,0">
+                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE7FC;" FontSize="22" HorizontalAlignment="Center" Margin="0,0,0,4" Style="{StaticResource NvNavigationIconStyle}"/>
+                            <TextBlock Text="ExIn - ENGINE" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavNetwork14" Tag="Network" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="144" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="&#xE774;" Style="{StaticResource NvNavigationIconStyle}"/>
-                            <TextBlock Text="LinkEngine" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    <Button x:Name="NavScreen14" Tag="Screen" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="128" Height="68" Margin="3,0">
+                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE7F4;" FontSize="22" HorizontalAlignment="Center" Margin="0,0,0,4" Style="{StaticResource NvNavigationIconStyle}"/>
+                            <TextBlock Text="VISION-ENGINE" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavGameInput14" Tag="GameInput" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="144">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="&#xE7FC;" Style="{StaticResource NvNavigationIconStyle}"/>
-                            <TextBlock Text="ExInEngine" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    <Button x:Name="NavHome14" Tag="Home" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="116" Height="68" Margin="4,0">
+                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Image Source="{DynamicResource NovoraTitleEmblemSource}" Width="30" Height="30" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,3"/>
+                            <TextBlock Text="INICIO" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavIntegration14" Tag="Integration" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="150">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="&#xE895;" Style="{StaticResource NvNavigationIconStyle}"/>
-                            <TextBlock Text="Integración" VerticalAlignment="Center"/>
+                    <Button x:Name="NavNetwork14" Tag="Network" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="128" Height="68" Margin="3,0">
+                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE774;" FontSize="22" HorizontalAlignment="Center" Margin="0,0,0,4" Style="{StaticResource NvNavigationIconStyle}"/>
+                            <TextBlock Text="LINK - ENGINE" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavStreaming14" Tag="Streaming" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="144">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="&#xE714;" Style="{StaticResource NvNavigationIconStyle}"/>
-                            <TextBlock Text="Streaming" VerticalAlignment="Center"/>
+                    <Button x:Name="NavIntegration14" Tag="Integration" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="124" Height="68" Margin="3,0">
+                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE895;" FontSize="22" HorizontalAlignment="Center" Margin="0,0,0,4" Style="{StaticResource NvNavigationIconStyle}"/>
+                            <TextBlock Text="FUNCIONES" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavSettings14" Tag="Settings" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="164">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="&#xE713;" Style="{StaticResource NvNavigationIconStyle}"/>
-                            <TextBlock Text="Configuración" VerticalAlignment="Center"/>
+                    <Button x:Name="NavSettings14" Tag="Settings" Click="NavigationButton_Click" Style="{StaticResource NvNavButtonStyle}" MinWidth="132" Height="68" Margin="3,0">
+                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE713;" FontSize="22" HorizontalAlignment="Center" Margin="0,0,0,4" Style="{StaticResource NvNavigationIconStyle}"/>
+                            <TextBlock Text="CONFIGURACION" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Border>
 
-            <!-- EVENT / UPDATE MESSAGE BAR. No polling. -->
+            <!-- EVENT / UPDATE MESSAGE BAR. Centered device status. -->
             <Border x:Name="TopMessageBorder14"
                     Grid.Row="2"
                     Background="{DynamicResource PanelBrush2}"
@@ -145,29 +174,25 @@
                     BorderThickness="0,0,0,1"
                     Padding="18,0">
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Ellipse x:Name="TopMessageDot14"
-                             Width="9" Height="9"
-                             Fill="{DynamicResource GreenBrush}"
-                             VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <TextBlock x:Name="TopMessageText14"
-                               Grid.Column="1"
-                               Text="NOVORA listo."
-                               Foreground="{DynamicResource TextBrush}"
-                               FontSize="12"
-                               VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Ellipse x:Name="TopMessageDot14"
+                                 Width="9" Height="9"
+                                 Fill="{DynamicResource GreenBrush}"
+                                 VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="TopMessageText14"
+                                   Text="NOVORA listo."
+                                   Foreground="{DynamicResource TextBrush}"
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
                     <Button x:Name="UpdateBannerActionButton14"
-                            Grid.Column="2"
+                            HorizontalAlignment="Right"
                             Content="DESCARGAR ACTUALIZACIÓN"
                             Visibility="Collapsed"
-                            Height="44"
-                            Padding="14,0"
-                            Margin="12,0,0,0"
+                            Height="26"
+                            Padding="12,0"
                             Style="{StaticResource NvFlatButtonStyle}"
                             Click="InstallUpdateBanner_Click"/>
                 </Grid>
@@ -180,47 +205,66 @@
                 <!-- HOME -->
                 <ScrollViewer x:Name="HomePage14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock Text="CENTRO DE SESIÓN" Style="{StaticResource NvEyebrowStyle}" Margin="0,0,0,5"/>
-                        <TextBlock Text="Inicio" Style="{StaticResource NvPageTitleStyle}"/>
-                        <TextBlock Text="Prepara tu conexión y abre el motor que necesitas para esta sesión." Style="{StaticResource NvCaptionStyle}" Margin="0,6,0,8"/>
-                        <TextBlock x:Name="HomeNextStep14" Text="Paso 1 de 4 · Conecta el cable USB o abre LINK Control en la misma Wi-Fi; NOVORA se conecta solo." Foreground="{DynamicResource BlueBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                        <CheckBox Style="{StaticResource NvSwitchStyle}" x:Name="HomePerformanceSessionCheck14" Content="Sesión de rendimiento: cierra mediciones en vivo, desactiva red experimental y pausa actualizaciones automáticas"
-                                  Checked="HomePerformanceSession_Changed14" Unchecked="HomePerformanceSession_Changed14" Margin="0,0,0,20"/>
-                        <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,16">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
 
-                                <StackPanel Margin="0,0,18,0">
-                                    <TextBlock Text="CONEXIÓN DEL TELÉFONO" Style="{StaticResource NvEyebrowStyle}" Margin="0,0,0,6"/>
-                                    <TextBlock Text="Conecta tu teléfono" Style="{StaticResource NvSectionTitleStyle}"/>
-                                    <TextBlock Text="La conexión es automática por USB o Wi-Fi. Cuando esté listo, abre la pantalla del teléfono desde esta PC." Style="{StaticResource NvCaptionStyle}" Margin="0,6,0,12" TextWrapping="Wrap"/>
-                                    <Border Style="{StaticResource NvStatusPillStyle}" HorizontalAlignment="Left">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Ellipse Width="8" Height="8" Fill="{DynamicResource GreenBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding ConnectionStatus}" Foreground="{DynamicResource TextBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <Border Grid.Column="0" Style="{StaticResource NvCardStyle}" Margin="0">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="CONEXIÓN DEL TELÉFONO" Style="{StaticResource NvEyebrowStyle}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Conecta tu teléfono" Style="{StaticResource NvSectionTitleStyle}"/>
+                                        <TextBlock Text="La conexión es automática por USB o Wi-Fi. Cuando esté listo, abre la pantalla del teléfono desde esta PC." Style="{StaticResource NvCaptionStyle}" Margin="0,6,0,10" TextWrapping="Wrap"/>
+                                        <Border Style="{StaticResource NvStatusPillStyle}" HorizontalAlignment="Left">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="8" Height="8" Fill="{DynamicResource GreenBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding ConnectionStatus}" Foreground="{DynamicResource TextBrush}" FontSize="13" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="Dispositivo:" Style="{StaticResource NvCaptionStyle}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding DeviceDisplayName}" Foreground="{DynamicResource BlueBrush}" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"/>
                                         </StackPanel>
-                                    </Border>
-                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                        <TextBlock Text="Dispositivo:" Style="{StaticResource NvCaptionStyle}" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding DeviceDisplayName}" Foreground="{DynamicResource BlueBrush}" FontWeight="SemiBold" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="HomeNextStep14" Text="Paso 1 de 4 · Conecta el cable USB o abre LINK Control en la misma Wi-Fi." Style="{StaticResource NvCaptionStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
-                                </StackPanel>
+                                    <Button Grid.Row="1" x:Name="MainActionButton"
+                                            Content="VER PANTALLA"
+                                            Style="{StaticResource NvPrimaryButtonStyle}"
+                                            Click="MainActionButton_Click"
+                                            HorizontalAlignment="Left"
+                                            MinWidth="150"
+                                            Height="40"
+                                            Margin="0,12,0,0"
+                                            ToolTip="Mostrar la pantalla del teléfono"/>
+                                </Grid>
+                            </Border>
 
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="MainActionButton"
-                                                Content="VER PANTALLA"
-                                                Style="{StaticResource NvPrimaryButtonStyle}"
-                                                Click="MainActionButton_Click"
-                                                MinWidth="140"
-                                                Height="42"
-                                                ToolTip="Mostrar la pantalla del teléfono"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                        <TextBlock Text="MOTORES DISPONIBLES" Style="{StaticResource NvEyebrowStyle}" Margin="0,2,0,10"/>
+                            <Border Grid.Column="2" Style="{StaticResource NvCardStyle}" Margin="0">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="CONECTAR LINKENGINE" Style="{StaticResource NvEyebrowStyle}" Margin="0,0,0,6"/>
+                                        <TextBlock Text="Prepara la ruta de esta sesión" Style="{StaticResource NvSectionTitleStyle}"/>
+                                        <TextBlock Text="Conecta el teléfono por USB o configura ADB inalámbrico. Después prepara la ruta y acepta los permisos de VPN en LINK Control." Style="{StaticResource NvCaptionStyle}" Margin="0,6,0,10" TextWrapping="Wrap"/>
+                                        <CheckBox Style="{StaticResource NvSwitchStyle}" x:Name="HomePerformanceSessionCheck14" Content="Sesión de rendimiento (cierra mediciones en vivo y red experimental)"
+                                                  Checked="HomePerformanceSession_Changed14" Unchecked="HomePerformanceSession_Changed14" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <Button Grid.Row="1" Tag="Network" Content="PREPARAR RUTA" Click="HomeOpenSection_Click"
+                                            Style="{StaticResource NvPrimaryButtonStyle}" HorizontalAlignment="Left" MinWidth="160" Height="40" Margin="0,12,0,0"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
                         <UniformGrid Columns="3">
                             <Border Style="{StaticResource NvCardStyle}" Margin="0,0,12,0">
                                 <Grid>
@@ -1082,147 +1126,229 @@
                 <!-- PRIVACY -->
 
 
-                <!-- STREAMING -->
+                <!-- STREAMING (LIVE / REC) -->
                 <ScrollViewer x:Name="StreamingPage14" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <TextBlock Text="Streaming" Style="{StaticResource NvPageTitleStyle}"/>
-                        <TextBlock Text="Transmite la pantalla de esta PC por RTMP o controla OBS Studio por WebSocket."
-                                   Style="{StaticResource NvCaptionStyle}" Margin="0,4,0,18"/>
-                        <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
-                            <StackPanel>
-                                <TextBlock Text="Destino" Style="{StaticResource NvSectionTitleStyle}"/>
-                                <TextBlock Text="Elige cómo se transmite: RTMP directo con ffmpeg, o control de OBS Studio."
-                                           Style="{StaticResource NvCaptionStyle}" Margin="0,4,0,12"/>
-                                <ComboBox x:Name="StreamModeSelector14" SelectedIndex="0" SelectionChanged="StreamModeSelector14_SelectionChanged" Margin="0,0,0,12">
-                                    <ComboBoxItem Content="RTMP"/>
-                                    <ComboBoxItem Content="OBS WebSocket"/>
-                                </ComboBox>
-                                <StackPanel x:Name="StreamRtmpPanel14">
-                                    <TextBlock Text="URL del servidor" Style="{StaticResource NvCaptionStyle}"/>
-                                    <TextBox x:Name="StreamRtmpUrl14" Margin="0,4,0,10"/>
-                                    <TextBlock Text="Clave de transmisión" Style="{StaticResource NvCaptionStyle}"/>
-                                    <PasswordBox x:Name="StreamRtmpKey14" Margin="0,4,0,10"/>
-                                    <TextBlock Text="Bitrate (kbps) y FPS" Style="{StaticResource NvCaptionStyle}"/>
-                                    <Grid Margin="0,4,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Columna izquierda: Emisión, Monitor verificable, Destino -->
+                        <StackPanel Grid.Column="0">
+                            <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="EMISIÓN" Style="{StaticResource NvEyebrowStyle}"/>
+                                    <TextBlock Text="Control de transmisión" Style="{StaticResource NvSectionTitleStyle}" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="StreamStateText14" Text="Detenido" FontSize="18" FontWeight="Bold" Margin="0,6,0,10"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="StreamStartButton14" Content="INICIAR STREAMING" Click="StreamStartButton14_Click"
+                                                Style="{StaticResource NvPrimaryButtonStyle}" MinWidth="0" Margin="0,0,10,0"/>
+                                        <Button x:Name="StreamStopButton14" Content="DETENER" Click="StreamStopButton14_Click"
+                                                Style="{StaticResource NvFlatButtonStyle}" MinWidth="0" IsEnabled="False"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="MONITOR VERIFICABLE" Style="{StaticResource NvEyebrowStyle}"/>
+                                    <TextBlock Text="Salud del codificador (4 señales)" Style="{StaticResource NvSectionTitleStyle}" Margin="0,2,0,8"/>
+                                    <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="StreamBitrate14" Text="4500"/>
-                                        <TextBox x:Name="StreamFps14" Grid.Column="2" Text="30"/>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="FPS" Style="{StaticResource NvCaptionStyle}"/>
+                                            <TextBlock x:Name="StreamMonitorFps14" Text="—" FontWeight="Bold" FontSize="15"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="BITRATE" Style="{StaticResource NvCaptionStyle}"/>
+                                            <TextBlock x:Name="StreamMonitorBitrate14" Text="—" FontWeight="Bold" FontSize="15"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="DURACIÓN" Style="{StaticResource NvCaptionStyle}"/>
+                                            <TextBlock x:Name="StreamMonitorDuration14" Text="—" FontWeight="Bold" FontSize="15"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3">
+                                            <TextBlock Text="SALUD" Style="{StaticResource NvCaptionStyle}"/>
+                                            <TextBlock x:Name="StreamMonitorHealth14" Text="En espera" FontWeight="Bold" FontSize="14"/>
+                                        </StackPanel>
                                     </Grid>
+                                    <TextBlock x:Name="StreamMonitorDetail14" Text="Inicia la transmisión para ver métricas en vivo."
+                                               Style="{StaticResource NvCaptionStyle}" TextWrapping="Wrap"/>
                                 </StackPanel>
-                                <StackPanel x:Name="StreamObsPanel14" Visibility="Collapsed">
-                                    <TextBlock Text="Host y puerto de OBS WebSocket" Style="{StaticResource NvCaptionStyle}"/>
-                                    <Grid Margin="0,4,0,10">
+                            </Border>
+
+                            <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="DESTINO" Style="{StaticResource NvEyebrowStyle}"/>
+                                    <TextBlock Text="Configuración RTMP / OBS WebSocket v5" Style="{StaticResource NvSectionTitleStyle}" Margin="0,2,0,8"/>
+                                    <ComboBox x:Name="StreamModeSelector14" SelectedIndex="0" SelectionChanged="StreamModeSelector14_SelectionChanged" Margin="0,0,0,10">
+                                        <ComboBoxItem Content="RTMP"/>
+                                        <ComboBoxItem Content="OBS WebSocket"/>
+                                    </ComboBox>
+                                    <StackPanel x:Name="StreamRtmpPanel14">
+                                        <TextBlock Text="URL del servidor" Style="{StaticResource NvCaptionStyle}"/>
+                                        <TextBox x:Name="StreamRtmpUrl14" Margin="0,4,0,8"/>
+                                        <TextBlock Text="Clave de transmisión" Style="{StaticResource NvCaptionStyle}"/>
+                                        <PasswordBox x:Name="StreamRtmpKey14" Margin="0,4,0,8"/>
+                                        <TextBlock Text="Bitrate (kbps) y FPS" Style="{StaticResource NvCaptionStyle}"/>
+                                        <Grid Margin="0,4,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="StreamBitrate14" Text="4500"/>
+                                            <TextBox x:Name="StreamFps14" Grid.Column="2" Text="30"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel x:Name="StreamObsPanel14" Visibility="Collapsed">
+                                        <TextBlock Text="Host y puerto de OBS WebSocket" Style="{StaticResource NvCaptionStyle}"/>
+                                        <Grid Margin="0,4,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="StreamObsHost14" Text="127.0.0.1"/>
+                                            <TextBox x:Name="StreamObsPort14" Grid.Column="2" Text="4455"/>
+                                        </Grid>
+                                        <TextBlock Text="Contraseña de WebSocket" Style="{StaticResource NvCaptionStyle}"/>
+                                        <PasswordBox x:Name="StreamObsPassword14" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Columna derecha: PANTALLA DE STREAM (monitor integrado Live/Rec) + CHAT EN VIVO -->
+                        <StackPanel Grid.Column="2">
+                            <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBlock Text="PANTALLA DE STREAM" Style="{StaticResource NvEyebrowStyle}" VerticalAlignment="Center"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Content="AUTO" Tag="AUTO" Click="StreamPreviewMode14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="8,2" Height="26" Margin="0,0,4,0"/>
+                                            <Button Content="LIVE" Tag="LIVE" Click="StreamPreviewMode14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="8,2" Height="26" Margin="0,0,4,0"/>
+                                            <Button Content="REC" Tag="REC" Click="StreamPreviewMode14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="8,2" Height="26"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Background="#070D17" BorderBrush="#1E3A5F" BorderThickness="1" CornerRadius="10" MinHeight="230" Padding="14" Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Border Background="#1E293B" CornerRadius="6" Padding="8,3" HorizontalAlignment="Left">
+                                                <TextBlock x:Name="StreamPreviewBadge14" Text="STANDBY · SIN SEÑAL" FontSize="11" FontWeight="Bold" Foreground="#CBD5E1"/>
+                                            </Border>
+                                            <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock x:Name="StreamPreviewTitle14" Text="Ventana de monitoreo integrada" FontSize="14" FontWeight="Bold" Foreground="#F1F5F9" HorizontalAlignment="Center"/>
+                                                <TextBlock x:Name="StreamPreviewSub14" Text="Inicia LIVE o REC MKV para supervisar la señal en tiempo real." FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="StreamPreviewMeta14" Grid.Row="2" Text="16:9 · RTMP directo · AUTO" FontSize="11" Foreground="#94A3B8"/>
+                                        </Grid>
+                                    </Border>
+                                    <WrapPanel>
+                                        <Button x:Name="StreamPreviewMute14" Content="Audio ON" Click="StreamPreviewMute14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="10,4" Height="32" Margin="0,0,8,0"/>
+                                        <Button x:Name="StreamPreviewAspect14" Content="16:9" Click="StreamPreviewAspect14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="10,4" Height="32"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="CHAT EN VIVO" Style="{StaticResource NvEyebrowStyle}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                            <Button Content="Todos" Tag="Todos" Click="StreamChatFilter14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="6,2" Height="24" Margin="0,0,4,0"/>
+                                            <Button Content="TW" Tag="TW" Click="StreamChatFilter14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="6,2" Height="24" Margin="0,0,4,0"/>
+                                            <Button Content="YT" Tag="YT" Click="StreamChatFilter14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="6,2" Height="24" Margin="0,0,4,0"/>
+                                            <Button Content="KK" Tag="KK" Click="StreamChatFilter14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="6,2" Height="24"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock x:Name="StreamChatCount14" Text="0 msgs" Style="{StaticResource NvCaptionStyle}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Button Content="Limpiar" Click="StreamChatClear14_Click" Style="{StaticResource NvFlatButtonStyle}" Padding="8,2" Height="24"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <ScrollViewer x:Name="StreamChatScroll14" MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
+                                        <StackPanel x:Name="StreamChatList14">
+                                            <TextBlock Text="Sin comentarios todavía. Los mensajes del live aparecerán aquí." Style="{StaticResource NvCaptionStyle}"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="12"/>
-                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="StreamObsHost14" Text="127.0.0.1"/>
-                                        <TextBox x:Name="StreamObsPort14" Grid.Column="2" Text="4455"/>
+                                        <TextBox x:Name="StreamChatInput14" Grid.Column="0" KeyDown="StreamChatInput14_KeyDown"/>
+                                        <Button Grid.Column="2" Content="Enviar" Click="StreamChatSend14_Click" Style="{StaticResource NvPrimaryButtonStyle}" MinWidth="76" Height="34"/>
                                     </Grid>
-                                    <TextBlock Text="Contraseña de WebSocket" Style="{StaticResource NvCaptionStyle}"/>
-                                    <PasswordBox x:Name="StreamObsPassword14" Margin="0,4,0,0"/>
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
-                            <StackPanel>
-                                <TextBlock Text="Estado" Style="{StaticResource NvSectionTitleStyle}"/>
-                                <TextBlock x:Name="StreamStateText14" Text="Detenido" FontSize="18" FontWeight="Bold" Margin="0,6,0,12"/>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button x:Name="StreamStartButton14" Content="INICIAR TRANSMISIÓN" Click="StreamStartButton14_Click"
-                                            Style="{StaticResource NvPrimaryButtonStyle}" MinWidth="0" Margin="0,0,10,0"/>
-                                    <Button x:Name="StreamStopButton14" Content="DETENER" Click="StreamStopButton14_Click"
-                                            Style="{StaticResource NvPrimaryButtonStyle}" MinWidth="0" IsEnabled="False"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
                 </ScrollViewer>
 
-                <!-- SETTINGS -->
+                <!-- SETTINGS (3 columnas: Actualizaciones · App Android · Manuales y udev) -->
                 <ScrollViewer x:Name="SettingsPage14" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <TextBlock Text="Configuración" Style="{StaticResource NvPageTitleStyle}"/>
-                        <TextBlock Text="Sólo opciones globales. Pantalla, red, rendimiento y game input viven en sus propias secciones."
-                                       Style="{StaticResource NvCaptionStyle}" Margin="0,4,0,18"/>
-                        <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition/>
-                                    <ColumnDefinition Width="250"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Sistema Android" Style="{StaticResource NvSectionTitleStyle}"/>
-                                    <TextBlock Text="Rendimiento y salud del teléfono. Se consulta sólo al abrir esta sección." Style="{StaticResource NvCaptionStyle}" Margin="0,5,0,0"/>
-                                </StackPanel>
-                                <Button Grid.Column="1" Content="ABRIR" Tag="Performance" Click="HomeOpenSection_Click"
-                                        Style="{StaticResource NvPrimaryButtonStyle}" MinWidth="150" Height="42" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Border>
-                        <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition/>
-                                    <ColumnDefinition Width="250"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Tema" Style="{StaticResource NvSectionTitleStyle}"/>
-                                    <TextBlock Text="Inicio predeterminado: Light. Puedes activar Dark durante esta sesión." Style="{StaticResource NvCaptionStyle}" Margin="0,5,0,0"/>
-                                </StackPanel>
-                                <ComboBox Grid.Column="1"
-                                              ItemsSource="{Binding ThemeOptions}"
-                                              SelectedValue="{Binding Theme, Mode=TwoWay}"
-                                              SelectedValuePath="Value"
-                                              Style="{StaticResource NvComboStyle}"
-                                              SelectionChanged="ShellTheme_SelectionChanged">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource InputForegroundBrush}"/>
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </Grid>
-                        </Border>
-                        <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource NvCardStyle}" Margin="0">
                             <StackPanel>
-                                <TextBlock Text="Actualizaciones" Style="{StaticResource NvSectionTitleStyle}"/>
-                                <TextBlock x:Name="OfficialReleaseStatusText14" Text="NOVORA comprueba una vez al abrir si hay una release oficial disponible. Si encuentra una versión posterior, permite descargarla, verificarla e instalarla. No se mantiene un sondeo periódico." Style="{StaticResource NvCaptionStyle}" Margin="0,7,0,0"/>
+                                <TextBlock Text="VERSIONES" Style="{StaticResource NvEyebrowStyle}"/>
+                                <TextBlock Text="Actualizaciones" Style="{StaticResource NvSectionTitleStyle}" Margin="0,2,0,0"/>
+                                <TextBlock x:Name="OfficialReleaseStatusText14" Text="Comprobar última versión en GitHub y APK LINK Control." Style="{StaticResource NvCaptionStyle}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                 <WrapPanel Margin="0,14,0,0">
-                                    <Button x:Name="CheckPcUpdateButton14" Content="Buscar actualización de PC" Click="CheckPcUpdate_Click" Style="{StaticResource NvPrimaryButtonStyle}" Margin="0,0,12,12"/>
-                                    <Button x:Name="CheckAndroidUpdateButton14" Content="Buscar actualización de LINK Control" Click="CheckAndroidUpdate_Click" Style="{StaticResource NvFlatButtonStyle}" Margin="0,0,0,12"/>
+                                    <Button x:Name="CheckPcUpdateButton14" Content="Comprobar PC" Click="CheckPcUpdate_Click" Style="{StaticResource NvPrimaryButtonStyle}" Margin="0,0,10,10"/>
+                                    <Button x:Name="CheckAndroidUpdateButton14" Content="Comprobar Android" Click="CheckAndroidUpdate_Click" Style="{StaticResource NvFlatButtonStyle}" Margin="0,0,0,10"/>
                                 </WrapPanel>
+                                <Button Content="Sistema Android · Rendimiento" Tag="Performance" Click="HomeOpenSection_Click"
+                                        Style="{StaticResource NvFlatButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource NvCardStyle}" Margin="0,14,0,0">
+
+                        <Border Grid.Column="2" Style="{StaticResource NvCardStyle}" Margin="0">
                             <StackPanel>
-                                <TextBlock Text="Manual de usuario" Style="{StaticResource NvSectionTitleStyle}"/>
-                                <TextBlock Text="Español prioritario · English available." Style="{StaticResource NvCaptionStyle}" Margin="0,5,14,0"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <Button Content="MANUAL ES" Style="{StaticResource NvPrimaryButtonStyle}" Click="OpenUserManualEs_Click" Margin="0,0,10,0"/>
-                                    <Button Content="MANUAL EN" Style="{StaticResource NvPrimaryButtonStyle}" Click="OpenUserManualEn_Click"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,18">
-                            <StackPanel>
-                                <TextBlock Text="LINK Control · Android" Style="{StaticResource NvSectionTitleStyle}"/>
-                                <TextBlock Text="LinkControl.apk · Descarga en tu teléfono" Style="{StaticResource NvCaptionStyle}" Margin="0,8,0,0"/>
-                                <TextBlock x:Name="AndroidDownloadStatus14" Text="Consulta la versión publicada para obtener el enlace o el QR." Style="{StaticResource NvCaptionStyle}" Margin="0,8,0,12"/>
+                                <TextBlock Text="COMPANION" Style="{StaticResource NvEyebrowStyle}"/>
+                                <TextBlock Text="App Android (LINK Control)" Style="{StaticResource NvSectionTitleStyle}" Margin="0,2,0,0"/>
+                                <TextBlock x:Name="AndroidDownloadStatus14" Text="Código QR oficial y enlace de descarga." Style="{StaticResource NvCaptionStyle}" TextWrapping="Wrap" Margin="0,8,0,12"/>
                                 <WrapPanel>
-                                    <Button x:Name="AndroidDownloadQrButton14" Content="Mostrar QR" Click="ShowAndroidDownloadQr_Click" Style="{StaticResource NvPrimaryButtonStyle}" Margin="0,0,12,12"/>
-                                    <Button x:Name="AndroidDownloadCopyButton14" Content="Copiar enlace directo" Click="CopyAndroidDownloadLink_Click" IsEnabled="False" Style="{StaticResource NvFlatButtonStyle}" Margin="0,0,0,12"/>
+                                    <Button x:Name="AndroidDownloadQrButton14" Content="Mostrar QR" Click="ShowAndroidDownloadQr_Click" Style="{StaticResource NvPrimaryButtonStyle}" Margin="0,0,10,10"/>
+                                    <Button x:Name="AndroidDownloadCopyButton14" Content="Copiar enlace" Click="CopyAndroidDownloadLink_Click" IsEnabled="False" Style="{StaticResource NvFlatButtonStyle}" Margin="0,0,0,10"/>
                                 </WrapPanel>
-                                <Border x:Name="AndroidDownloadQrFrame14" Visibility="Collapsed" Background="White" Padding="12" HorizontalAlignment="Left">
-                                    <Image x:Name="AndroidDownloadQrImage14" Width="220" Height="220" Stretch="Uniform" AutomationProperties.Name="QR de descarga privada de LINK Control" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                <Border x:Name="AndroidDownloadQrFrame14" Visibility="Collapsed" Background="White" Padding="10" HorizontalAlignment="Left" Margin="0,6,0,0">
+                                    <Image x:Name="AndroidDownloadQrImage14" Width="200" Height="200" Stretch="Uniform" AutomationProperties.Name="QR de descarga privada de LINK Control" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                                 </Border>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+
+                        <Border Grid.Column="4" Style="{StaticResource NvCardStyle}" Margin="0">
+                            <StackPanel>
+                                <TextBlock Text="AYUDA" Style="{StaticResource NvEyebrowStyle}"/>
+                                <TextBlock Text="Manuales y udev" Style="{StaticResource NvSectionTitleStyle}" Margin="0,2,0,0"/>
+                                <TextBlock Text="Guías USB/LAN y manual de usuario (Español / English)." Style="{StaticResource NvCaptionStyle}" TextWrapping="Wrap" Margin="0,8,0,12"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="MANUAL ES" Style="{StaticResource NvPrimaryButtonStyle}" Click="OpenUserManualEs_Click" Margin="0,0,10,0"/>
+                                    <Button Content="MANUAL EN" Style="{StaticResource NvFlatButtonStyle}" Click="OpenUserManualEn_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </ScrollViewer>
             </Grid>
 

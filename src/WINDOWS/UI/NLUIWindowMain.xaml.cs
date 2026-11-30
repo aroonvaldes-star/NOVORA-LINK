@@ -251,7 +251,7 @@ public partial class NLUIWindowMain : Window
     {
         try
         {
-            await closeStep14();
+            await closeStep14().WaitAsync(TimeSpan.FromSeconds(5));
         }
         catch (Exception ex)
         {
@@ -460,6 +460,49 @@ public partial class NLUIWindowMain : Window
             !string.IsNullOrWhiteSpace(page))
         {
             await FadeToPage14(page);
+        }
+    }
+
+    private void BrandThemeToggle14_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        bool currentlyDark = !string.Equals(NLServiceTheme.CurrentTheme, NLServiceTheme.Light, StringComparison.OrdinalIgnoreCase);
+        string next = currentlyDark ? NLServiceTheme.Light : NLServiceTheme.Dark;
+        _viewModel.Theme = next;
+        ApplyTheme14(next);
+        AnimateThemeChange14(ShellRoot14);
+        QueueSaveSelection14();
+    }
+
+    private void UpdateBrandThemePill14(string theme)
+    {
+        if (BrandThemeToggle14 == null || BrandThemeIcon14 == null || BrandThemeLabel14 == null)
+        {
+            return;
+        }
+        bool isDark = !string.Equals(theme, NLServiceTheme.Light, StringComparison.OrdinalIgnoreCase);
+        if (isDark)
+        {
+            BrandThemeIcon14.Data = System.Windows.Media.Geometry.Parse("M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z");
+            var cyan = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x35, 0xD7, 0xE9));
+            BrandThemeIcon14.Fill = cyan;
+            BrandThemeIcon14.Stroke = cyan;
+            BrandThemeLabel14.Text = "Dark";
+            BrandThemeLabel14.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE6, 0xF7, 0xFA));
+            BrandThemeToggle14.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x1D, 0x22));
+            BrandThemeToggle14.BorderBrush = cyan;
+        }
+        else
+        {
+            BrandThemeIcon14.Data = System.Windows.Media.Geometry.Parse("M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 1v2 M12 21v2 M4.22 4.22l1.42 1.42 M18.36 18.36l1.42 1.42 M1 12h2 M21 12h2 M4.22 19.78l1.42-1.42 M18.36 5.64l1.42-1.42");
+            var amber = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD9, 0x77, 0x06));
+            BrandThemeIcon14.Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
+            BrandThemeIcon14.Stroke = amber;
+            BrandThemeLabel14.Text = "Light";
+            BrandThemeLabel14.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x92, 0x40, 0x0E));
+            BrandThemeToggle14.Background = System.Windows.Media.Brushes.White;
+            BrandThemeToggle14.BorderBrush = amber;
         }
     }
 
@@ -813,9 +856,11 @@ public partial class NLUIWindowMain : Window
         {
             _pendingTheme14 = null;
             NLServiceTheme.Apply(selected);
+            UpdateBrandThemePill14(selected);
             return;
         }
 
+        UpdateBrandThemePill14(selected);
         _pendingTheme14 = selected;
         TitleBar14.BeginAnimation(OpacityProperty, null);
         TopNavigationBorder14.BeginAnimation(OpacityProperty, null);
@@ -1186,12 +1231,18 @@ public partial class NLUIWindowMain : Window
     private void ShellGamepad_StatusChangedVE(
         object? sender,
         ExInStatus status)
-        => Dispatcher.Invoke(() =>
+    {
+        if (_closing || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
         {
+            if (_closing) return;
             ApplyGamepadShell14(status);
             AndroidEngineStateChanged();
             QueueAndroidControlSnapshot();
         });
+    }
 
     private void ShellGamepad_LiveSnapshotChangedVE(object? sender, ExInLiveSnapshot snapshot)
     {
@@ -1222,27 +1273,47 @@ public partial class NLUIWindowMain : Window
     private void ShellGamepad_BatteryAlertVE(
         object? sender,
         ExInBatteryAlert alert)
-        => Dispatcher.Invoke(() =>
+    {
+        if (_closing || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
         {
+            if (_closing) return;
             _androidExInBatteryAlert = alert;
             _androidExInBatteryAlertSequence++;
             _androidControlRevision++;
             QueueAndroidControlSnapshot();
         });
+    }
 
     private void ShellIntegration_StatusChangedVE(
         object? sender,
         VEIntegrationStatus status)
-        => Dispatcher.Invoke(
-            () =>
-                ApplyIntegrationShell14(status));
+    {
+        if (_closing || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (_closing) return;
+            ApplyIntegrationShell14(status);
+        });
+    }
 
     private void ShellNvidia_StatusChangedVE(
         object? sender,
         NLNVIDIAStatus status)
-        => Dispatcher.Invoke(
-            () =>
-                ApplyNvidiaShell14(status));
+    {
+        if (_closing || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            return;
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (_closing) return;
+            ApplyNvidiaShell14(status);
+        });
+    }
 
     private async void WifiAdb_Click(
         object sender,

@@ -473,7 +473,22 @@ static async Task TestVisionLanControlIntegrationAsync(string directory)
         Assert(!duplicate.Success, "A second VisionEngine LAN session was accepted concurrently.");
 
         await ControlProtocol.WriteAsync(client.Stream,
-            new ControlRequest(1, 4, "stopVideo"), CancellationToken.None);
+            new ControlRequest(1, 4, "restartVideo"), CancellationToken.None);
+        ControlReply restarted = await ControlProtocol.ReadAsync<ControlReply>(
+            client.Stream, CancellationToken.None);
+        Assert(restarted.Success && restarted.Value is null && !server.HasVisionSession && sessionGate.Wait(0),
+            "Restarting VE LAN must stop the current session and wait for Android's new startVideoLan.");
+        sessionGate.Release();
+
+        await ControlProtocol.WriteAsync(client.Stream,
+            new ControlRequest(1, 5, "startVideoLan", Revision: restarted.Snapshot!.Revision), CancellationToken.None);
+        ControlReply restartedOffer = await ControlProtocol.ReadAsync<ControlReply>(
+            client.Stream, CancellationToken.None);
+        Assert(restartedOffer.Success && restartedOffer.Value is not null && server.HasVisionSession,
+            "A subsequent startVideoLan after restartVideo must succeed.");
+
+        await ControlProtocol.WriteAsync(client.Stream,
+            new ControlRequest(1, 6, "stopVideo"), CancellationToken.None);
         ControlReply stopped = await ControlProtocol.ReadAsync<ControlReply>(
             client.Stream, CancellationToken.None);
         Assert(stopped.Success && !server.HasVisionSession && sessionGate.Wait(0),

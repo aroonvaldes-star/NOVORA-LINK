@@ -1,6 +1,7 @@
 using NOVORA.Service;
 using NOVORA.NVIDIA;
 using NOVORA.VisionEngine.Protocol;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
 namespace NOVORA.VisionEngine.Video;
@@ -12,6 +13,9 @@ namespace NOVORA.VisionEngine.Video;
 /// </summary>
 public sealed class VEVideoDecoder : IDisposable
 {
+    private static readonly ConcurrentDictionary<string, IntPtr> LoadedLibrariesVE =
+        new(StringComparer.OrdinalIgnoreCase);
+
     private readonly NLServiceNovoraPaths _paths;
 
     private IntPtr _avutilLibraryVE;
@@ -418,12 +422,13 @@ public sealed class VEVideoDecoder : IDisposable
             _paths.ToolsDirectory,
             "avcodec-62.dll");
 
-        // El avcodec compartido depende de avutil y
-        // swresample. Los precargamos por ruta absoluta desde Tools para
-        // que Windows no dependa del PATH global del usuario.
-        _avutilLibraryVE = NativeLibrary.Load(avutil);
-        _swresampleLibraryVE = NativeLibrary.Load(swresample);
-        _avcodecLibraryVE = NativeLibrary.Load(avcodec);
+        // El avcodec compartido depende de avutil y swresample. Los cargamos una
+        // sola vez por proceso (sin NativeLibrary.Free al cerrar la sesión) para
+        // evitar use-after-free si un VEVideoFrame clonado se libera durante una
+        // suspensión con preserveRendererVE: true.
+        _avutilLibraryVE = LoadedLibrariesVE.GetOrAdd(avutil, static path => NativeLibrary.Load(path));
+        _swresampleLibraryVE = LoadedLibrariesVE.GetOrAdd(swresample, static path => NativeLibrary.Load(path));
+        _avcodecLibraryVE = LoadedLibrariesVE.GetOrAdd(avcodec, static path => NativeLibrary.Load(path));
     }
 
     private void LoadExportsVE()
@@ -604,23 +609,12 @@ public sealed class VEVideoDecoder : IDisposable
             _avcodecFreeContextVE(ref _codecContextVE);
         }
 
-        if (_avcodecLibraryVE != IntPtr.Zero)
-        {
-            NativeLibrary.Free(_avcodecLibraryVE);
-            _avcodecLibraryVE = IntPtr.Zero;
-        }
-
-        if (_swresampleLibraryVE != IntPtr.Zero)
-        {
-            NativeLibrary.Free(_swresampleLibraryVE);
-            _swresampleLibraryVE = IntPtr.Zero;
-        }
-
-        if (_avutilLibraryVE != IntPtr.Zero)
-        {
-            NativeLibrary.Free(_avutilLibraryVE);
-            _avutilLibraryVE = IntPtr.Zero;
-        }
+        // Las DLLs nativas de FFmpeg permanecen cargadas durante la vida del
+        // proceso para que cualquier VEVideoFrame aún en vuelo pueda invocar
+        // av_frame_free de forma segura sin 0xC0000005.
+        _avcodecLibraryVE = IntPtr.Zero;
+        _swresampleLibraryVE = IntPtr.Zero;
+        _avutilLibraryVE = IntPtr.Zero;
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

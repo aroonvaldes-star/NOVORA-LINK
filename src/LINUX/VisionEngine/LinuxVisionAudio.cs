@@ -80,6 +80,8 @@ internal sealed class LinuxFfmpegAudioDecoder : IDisposable
     private AvMalloc? _malloc;
     private AvFree? _free;
     private AvStrerror? _strerror;
+    private AvOptGetChlayout? _optGetChlayout;
+    private AvChannelLayoutUninit? _channelLayoutUninit;
 
     public LinuxFfmpegAudioDecoder(AudioCodec codec)
     {
@@ -173,12 +175,13 @@ internal sealed class LinuxFfmpegAudioDecoder : IDisposable
         }
     }
 
-    private static byte[] ConvertFrame(IntPtr frame)
+    private byte[] ConvertFrame(IntPtr frame)
     {
         int pointerBytes = IntPtr.Size * 8;
         int extendedDataOffset = pointerBytes + sizeof(int) * 8;
         int samplesOffset = extendedDataOffset + IntPtr.Size + sizeof(int) * 2;
         int formatOffset = samplesOffset + sizeof(int);
+        int linesize0 = Marshal.ReadInt32(frame, pointerBytes);
         IntPtr extendedData = Marshal.ReadIntPtr(frame, extendedDataOffset);
         int samples = Marshal.ReadInt32(frame, samplesOffset);
         int format = Marshal.ReadInt32(frame, formatOffset);
@@ -187,13 +190,15 @@ internal sealed class LinuxFfmpegAudioDecoder : IDisposable
 
         bool planar = format is 5 or 6 or 7 or 8 or 9 or 11;
         int baseFormat = format is 10 or 11 ? 10 : planar ? format - 5 : format;
+        int sourceChannels = ResolveSourceChannels(frame, extendedData, planar, baseFormat, samples, linesize0);
         byte[] pcm = new byte[checked(samples * 2 * sizeof(short))];
         for (int sample = 0; sample < samples; sample++)
         {
             for (int channel = 0; channel < 2; channel++)
             {
-                IntPtr plane = ReadPlane(frame, extendedData, planar ? channel : 0);
-                int sampleIndex = planar ? sample : sample * 2 + channel;
+                int srcChannel = channel < sourceChannels ? channel : 0;
+                IntPtr plane = ReadPlane(frame, extendedData, planar ? srcChannel : 0);
+                int sampleIndex = planar ? sample : sample * sourceChannels + srcChannel;
                 short value = ReadSample(plane, sampleIndex, baseFormat);
                 BinaryPrimitives.WriteInt16LittleEndian(
                     pcm.AsSpan((sample * 2 + channel) * sizeof(short), sizeof(short)), value);
@@ -201,6 +206,55 @@ internal sealed class LinuxFfmpegAudioDecoder : IDisposable
         }
         return pcm;
     }
+
+    private int ResolveSourceChannels(
+        IntPtr frame,
+        IntPtr extendedData,
+        bool planar,
+        int baseFormat,
+        int samples,
+        int linesize0)
+    {
+        int channels = 0;
+        if (_context != IntPtr.Zero && _optGetChlayout is not null)
+        {
+            var layout = default(AvChannelLayout);
+            if (_optGetChlayout(_context, "ch_layout", 0, ref layout) >= 0)
+            {
+                channels = layout.NbChannels;
+                _channelLayoutUninit?.Invoke(ref layout);
+            }
+        }
+
+        if (channels <= 0)
+            channels = 2;
+
+        if (planar)
+        {
+            if (channels > 1 && ReadPlane(frame, extendedData, 1) == IntPtr.Zero)
+                channels = 1;
+        }
+        else if (linesize0 > 0)
+        {
+            int bytesPerSample = BytesPerSample(baseFormat);
+            long needed = (long)samples * channels * bytesPerSample;
+            if (needed > linesize0)
+                channels = Math.Max(1, (int)(linesize0 / ((long)samples * bytesPerSample)));
+        }
+
+        return Math.Max(1, channels);
+    }
+
+    private static int BytesPerSample(int baseFormat) => baseFormat switch
+    {
+        0 => 1,
+        1 => 2,
+        2 => 4,
+        3 => 4,
+        4 => 8,
+        10 => 8,
+        _ => 2
+    };
 
     private static IntPtr ReadPlane(IntPtr frame, IntPtr extendedData, int index) =>
         extendedData != IntPtr.Zero
@@ -241,10 +295,17 @@ internal sealed class LinuxFfmpegAudioDecoder : IDisposable
         _malloc = Load<AvMalloc>(_avutil, "av_malloc");
         _free = Load<AvFree>(_avutil, "av_free");
         _strerror = Load<AvStrerror>(_avutil, "av_strerror");
+        _optGetChlayout = TryLoad<AvOptGetChlayout>(_avutil, "av_opt_get_chlayout");
+        _channelLayoutUninit = TryLoad<AvChannelLayoutUninit>(_avutil, "av_channel_layout_uninit");
     }
 
     private static T Load<T>(IntPtr library, string name) where T : Delegate =>
         Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(library, name));
+
+    private static T? TryLoad<T>(IntPtr library, string name) where T : Delegate =>
+        NativeLibrary.TryGetExport(library, name, out IntPtr export)
+            ? Marshal.GetDelegateForFunctionPointer<T>(export)
+            : null;
 
     private Exception CreateException(string operation, int code)
     {
@@ -301,6 +362,17 @@ internal sealed class LinuxFfmpegAudioDecoder : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr AvMalloc(nuint size);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void AvFree(IntPtr pointer);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int AvStrerror(int code, IntPtr buffer, nuint size);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int AvOptGetChlayout(IntPtr obj, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int searchFlags, ref AvChannelLayout layout);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void AvChannelLayoutUninit(ref AvChannelLayout layout);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AvChannelLayout
+    {
+        public int Order;
+        public int NbChannels;
+        public ulong MaskOrMap;
+        public IntPtr Opaque;
+    }
 }
 
 internal sealed class LinuxSdlAudioPlayer : IDisposable

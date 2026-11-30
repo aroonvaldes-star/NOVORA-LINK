@@ -29,6 +29,10 @@ public sealed partial class NLAndroidUIActivity : Activity
     private TextView _engineState = null!;
     private Button _videoEngine = null!, _videoRestart = null!, _linkEngine = null!;
     private Button? _tabHome;
+    private Button? _tabExIn;
+    private Button? _tabEngines;
+    private Button? _tabFiles;
+    private Button? _tabSettings;
     private readonly List<TextView> _headerStates = [];
     private TextView _homeLinkState = null!, _homeVideoState = null!, _homeExInState = null!;
     private TextView _homePcState = null!, _homePhoneState = null!, _homeTransportState = null!, _homeEngineCount = null!;
@@ -211,6 +215,10 @@ public sealed partial class NLAndroidUIActivity : Activity
             _settingsExInState = StatusLine("Estado", "No detectado");
             Muted("La calibración y los controles de ExInEngine se manejan solo en NOVORA PC.");
         });
+        settingsSections.AddView(linkSection, new LinearLayout.LayoutParams(-1, -2));
+        settingsSections.AddView(videoSection, new LinearLayout.LayoutParams(-1, -2));
+        settingsSections.AddView(audioSection, new LinearLayout.LayoutParams(-1, -2));
+        settingsSections.AddView(exInSection, new LinearLayout.LayoutParams(-1, -2));
         _body = settingsBody;
         settingsBody.AddView(NLAndroidUIVisionSettingsPage.ApplyHint(this));
         Card(() => {
@@ -243,22 +251,40 @@ public sealed partial class NLAndroidUIActivity : Activity
         var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
         _body.AddView(row, new LinearLayout.LayoutParams(-1, -2));
-        var parent = _body;
-        var labels = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        row.AddView(labels, new LinearLayout.LayoutParams(0, -2, 1));
-        _body = labels;
-        var title = Label("LINK Control", 20);
-        title.SetTypeface(null, TypefaceStyle.Bold);
-        title.SetPadding(0, Dp(2), 0, 0);
+        var wordmark = new ImageView(this) { ContentDescription = "NOVORA-LINK" };
+        wordmark.SetImageResource(Resource.Drawable.novora_brand);
+        wordmark.SetScaleType(ImageView.ScaleType.FitStart);
+        wordmark.SetAdjustViewBounds(true);
+        wordmark.SetColorFilter(NLAndroidUITheme.IsDark(this) ? Color.White : Color.ParseColor("#0F172A"));
+        row.AddView(wordmark, new LinearLayout.LayoutParams(0, Dp(34), 1));
+        var themePill = new Button(this);
+        themePill.SetAllCaps(false);
+        StyleThemeBrandPill(themePill);
+        themePill.Click += (_, _) => { NLAndroidUITheme.Toggle(this); Recreate(); };
+        row.AddView(themePill, new LinearLayout.LayoutParams(-2, Dp(36)));
+
         string version = PackageManager?.GetPackageInfo(PackageName!, PackageInfoFlags.MatchAll)?.VersionName ?? "desconocida";
         var product = Muted($"ANDROID · LINK Control · v{version}");
         product.TextSize = 12;
+        product.Gravity = GravityFlags.CenterHorizontal;
         var state = Muted("●  USB OFF  ·  0/3 Engines activos");
         state.TextSize = 12;
+        state.Gravity = GravityFlags.CenterHorizontal;
         state.SetTextColor(Color.ParseColor(Palette.Error));
         _headerStates.Add(state);
-        _body = parent;
-        row.AddView(CreateThemeLogo(), new LinearLayout.LayoutParams(Dp(56), Dp(56)));
+    }
+
+    private void StyleThemeBrandPill(Button button)
+    {
+        bool isDark = NLAndroidUITheme.IsDark(this);
+        button.Visibility = ViewStates.Visible;
+        button.Text = isDark ? "🌙 Dark" : "☀ Light";
+        button.ContentDescription = isDark ? "Activar tema LIGHT" : "Activar tema DARK";
+        button.TextSize = 12;
+        button.SetTypeface(null, TypefaceStyle.Bold);
+        button.SetTextColor(Color.ParseColor(isDark ? "#E6F7FA" : "#92400E"));
+        button.SetPadding(Dp(12), 0, Dp(12), 0);
+        button.Background = NLAndroidUIVisual.Surface(this, isDark ? "#0F1D22" : "#FFFFFF", isDark ? "#35D7E9" : "#D97706", 18);
     }
     private ImageButton CreateThemeLogo()
     {
@@ -284,7 +310,6 @@ public sealed partial class NLAndroidUIActivity : Activity
         page.LayoutChange += (_, _) => LayoutHomeActions(page);
         LayoutHomeActions(page);
         BindStandardHeader(page);
-        page.FindViewById<Button>(Resource.Id.header_theme)!.Visibility = ViewStates.Gone;
 
         _homeConnectionChip = page.FindViewById<Button>(Resource.Id.home_connection_chip)!;
         _homePcState = page.FindViewById<TextView>(Resource.Id.home_pc_state)!;
@@ -400,6 +425,7 @@ public sealed partial class NLAndroidUIActivity : Activity
             button.LayoutParameters = parameters;
         }
         WelcomeText(_choiceStage, "Selecciona una conexión para continuar", 13, false).Gravity = GravityFlags.Center;
+        WelcomeButton(_choiceStage, "Archivos y carpeta /sdcard/NOVORA", () => ShowPage(_filesPage));
 
         WelcomeHeader(_motorsStage, true);
         _motorConnection = WelcomeText(_motorsStage, "●  Conectado a NOVORA-PC", 14, false);
@@ -407,6 +433,18 @@ public sealed partial class NLAndroidUIActivity : Activity
         _motorVideo = WelcomeMotorCard(_motorsStage, Resource.Drawable.link_engine_vision, "VisionEngine", ToggleVideoEngineAsync);
         _motorLink = WelcomeMotorCard(_motorsStage, Resource.Drawable.link_engine_network, "LinkEngine", ToggleLinkEngineAsync);
         _motorExIn = WelcomeMotorCard(_motorsStage, Resource.Drawable.link_engine_exin, "Experience Input Engine", ToggleExInEngineAsync);
+        var quickNav = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        quickNav.SetPadding(0, Dp(12), 0, 0);
+        _motorsStage.AddView(quickNav, new LinearLayout.LayoutParams(-1, -2));
+        var openFilesButton = WelcomeButton(quickNav, "Archivos", () => ShowPage(_filesPage));
+        var openSettingsButton = WelcomeButton(quickNav, "Ajustes", () => ShowPage(_settingsPage));
+        for (int index = 0; index < 2; index++)
+        {
+            var navButton = index == 0 ? openFilesButton : openSettingsButton;
+            var navParams = new LinearLayout.LayoutParams(0, Dp(52), 1);
+            navParams.SetMargins(index == 0 ? 0 : Dp(4), Dp(4), index == 0 ? Dp(4) : 0, Dp(4));
+            navButton.LayoutParameters = navParams;
+        }
         ShowWelcomeStage(_welcomeStage);
     }
 
@@ -856,18 +894,20 @@ public sealed partial class NLAndroidUIActivity : Activity
     private void BindStandardHeader(View page)
     {
         string version = PackageManager?.GetPackageInfo(PackageName!, PackageInfoFlags.MatchAll)?.VersionName ?? "desconocida";
-        page.FindViewById<TextView>(Resource.Id.header_product)!.Text = $"ANDROID · LINK Control · v{version}";
+        var product = page.FindViewById<TextView>(Resource.Id.header_product)!;
+        product.Text = $"ANDROID · LINK Control · v{version}";
+        product.Gravity = GravityFlags.CenterHorizontal;
         var state = page.FindViewById<TextView>(Resource.Id.header_state)!;
+        state.Gravity = GravityFlags.CenterHorizontal;
         _headerStates.Add(state);
         var theme = page.FindViewById<Button>(Resource.Id.header_theme)!;
-        theme.Visibility = ViewStates.Gone;
+        StyleThemeBrandPill(theme);
+        theme.Click += (_, _) => { NLAndroidUITheme.Toggle(this); Recreate(); };
         var brand = page.FindViewById<ImageView>(Resource.Id.header_logo)!;
-        brand.SetImageResource(Resource.Drawable.link_control_emblem);
-        brand.SetColorFilter(NLAndroidUITheme.IsDark(this) ? Color.White : Color.Black);
-        brand.SetBackgroundColor(Color.ParseColor(Palette.Background));
-        brand.ContentDescription = "Cambiar tema DARK/LIGHT";
-        brand.Focusable = true;
-        brand.Click += (_, _) => { NLAndroidUITheme.Toggle(this); Recreate(); };
+        brand.SetImageResource(Resource.Drawable.novora_brand);
+        brand.SetColorFilter(NLAndroidUITheme.IsDark(this) ? Color.White : Color.ParseColor("#0F172A"));
+        brand.SetBackgroundColor(Color.Transparent);
+        brand.ContentDescription = "NOVORA-LINK";
     }
 
     private static string LocalDeviceName()
@@ -1532,9 +1572,13 @@ public sealed partial class NLAndroidUIActivity : Activity
     }
     private void BuildTabs(LinearLayout root)
     {
-        var home = TabButton("Inicio", Android.Resource.Drawable.IcMenuView, () => ShowPage(_dashboardPage));
-        _tabHome = home;
-        root.AddView(home, new LinearLayout.LayoutParams(-1, Dp(56)));
+        _tabExIn = TabButton("ExIn", Android.Resource.Drawable.IcMenuCompass, () => ShowPage(_exInPage));
+        _tabEngines = TabButton("MOTORES", Android.Resource.Drawable.IcMenuSlideshow, () => ShowPage(_enginesPage));
+        _tabHome = TabButton("INICIO", Resource.Drawable.link_control_emblem, () => ShowPage(_dashboardPage));
+        _tabFiles = TabButton("FUNCIONES", Android.Resource.Drawable.IcMenuShare, () => ShowPage(_filesPage));
+        _tabSettings = TabButton("CONFIG", Android.Resource.Drawable.IcMenuPreferences, () => ShowPage(_settingsPage));
+        foreach (var tab in new[] { _tabExIn, _tabEngines, _tabHome, _tabFiles, _tabSettings })
+            root.AddView(tab, new LinearLayout.LayoutParams(0, Dp(62), 1));
     }
     private Button TabButton(string text, int icon, Action action)
     {
@@ -1544,14 +1588,22 @@ public sealed partial class NLAndroidUIActivity : Activity
     {
         if (_tabHome is null) return;
         SetTabState(_tabHome, ReferenceEquals(page, _dashboardPage) || ReferenceEquals(page, _connectionPage));
-
+        if (_tabExIn is not null) SetTabState(_tabExIn, ReferenceEquals(page, _exInPage));
+        if (_tabEngines is not null) SetTabState(_tabEngines, ReferenceEquals(page, _enginesPage));
+        if (_tabFiles is not null) SetTabState(_tabFiles, ReferenceEquals(page, _filesPage));
+        if (_tabSettings is not null) SetTabState(_tabSettings, ReferenceEquals(page, _settingsPage));
     }
     private void SetTabState(Button tab, bool selected)
     {
         tab.Selected = selected;
-        tab.SetTextColor(Color.ParseColor(selected ? Palette.Accent : Palette.Muted));
-        tab.SetBackgroundColor(Color.Transparent);
-        var tint = selected ? Palette.Accent : Palette.Muted;
+        bool isDark = NLAndroidUITheme.IsDark(this);
+        string textColor = selected ? (isDark ? "#FFFFFF" : "#0F172A") : Palette.Muted;
+        tab.SetTextColor(Color.ParseColor(textColor));
+        tab.Background = selected
+            ? NLAndroidUIVisual.Surface(this, isDark ? "#232D33" : "#E5EBF5", isDark ? "#E2E8F0" : "#475569", 10)
+            : null;
+        if (!selected) tab.SetBackgroundColor(Color.Transparent);
+        var tint = selected ? (isDark ? "#FFFFFF" : "#0F172A") : Palette.Muted;
         var drawables = tab.GetCompoundDrawables();
         foreach (var drawable in drawables)
             drawable?.SetTint(Color.ParseColor(tint));

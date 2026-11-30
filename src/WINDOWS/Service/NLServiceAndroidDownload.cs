@@ -59,12 +59,20 @@ public sealed class NLServiceAndroidDownload
         uri.AbsolutePath.StartsWith("/aroonvaldes-star/NOVORA-LINK/releases/download/", StringComparison.Ordinal) &&
         uri.AbsolutePath.EndsWith("/LinkControl.apk", StringComparison.Ordinal);
 
-    public static bool IsPrivateApkUri(Uri uri) => uri.Scheme == Uri.UriSchemeHttps &&
+    public static bool IsLinkControlApkUri(Uri uri) => uri.Scheme == Uri.UriSchemeHttps &&
+        uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && uri.Port == 443 &&
+        string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
+        uri.AbsoluteUri.Length <= 2048 &&
+        uri.AbsolutePath.StartsWith("/aroonvaldes-star/LINK-CONTROL/releases/download/", StringComparison.Ordinal) &&
+        uri.AbsolutePath.EndsWith("/LinkControl.apk", StringComparison.Ordinal);
+
+    public static bool IsPrivateApkUri(Uri uri) => IsLinkControlApkUri(uri) ||
+        (uri.Scheme == Uri.UriSchemeHttps &&
         uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && uri.Port == 443 &&
         string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
         uri.AbsoluteUri.Length <= 2048 &&
         uri.AbsolutePath.StartsWith("/aroonvaldes-star/NOVORA-AppControl/releases/download/", StringComparison.Ordinal) &&
-        uri.AbsolutePath.EndsWith("/LinkControl.apk", StringComparison.Ordinal);
+        uri.AbsolutePath.EndsWith("/LinkControl.apk", StringComparison.Ordinal));
 
     public static byte[] GeneratePrivateQrCode(NLAndroidPublicDownload download)
     {

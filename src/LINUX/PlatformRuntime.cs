@@ -99,40 +99,45 @@ internal static class PlatformRuntime
     {
         if (!IsMacOS)
         {
-            IntPtr linuxUtil = NativeLibrary.Load("libavutil.so.60");
-            try
+            // Pares ABI coherentes de FFmpeg 8 (.60/.62), FFmpeg 7 (.59/.61) y FFmpeg 6 (.58/.60).
+            (string Util, string Codec)[] linuxPairs =
+            [
+                ("libavutil.so.60", "libavcodec.so.62"),
+                ("libavutil.so.59", "libavcodec.so.61"),
+                ("libavutil.so.58", "libavcodec.so.60")
+            ];
+            foreach ((string utilName, string codecName) in linuxPairs)
             {
-                IntPtr linuxCodec = NativeLibrary.Load("libavcodec.so.62");
-                return (linuxUtil, linuxCodec);
-            }
-            catch
-            {
+                if (!NativeLibrary.TryLoad(utilName, out IntPtr linuxUtil))
+                    continue;
+                if (NativeLibrary.TryLoad(codecName, out IntPtr linuxCodec))
+                    return (linuxUtil, linuxCodec);
                 NativeLibrary.Free(linuxUtil);
-                throw;
             }
+
+            throw new DllNotFoundException(
+                "No se encontró un par compatible de FFmpeg en Linux (libavutil.so.60/59/58 y libavcodec.so.62/61/60). Instala FFmpeg 6, 7 u 8.");
         }
 
         IReadOnlyList<string> searchDirs = GetMacLibraryDirectories("ffmpeg");
-        if (!TryLoadDylib(["libavutil.60.dylib", "libavutil.59.dylib", "libavutil.dylib"], searchDirs, out IntPtr avUtil))
+        (string Util, string Codec)[] macPairs =
+        [
+            ("libavutil.60.dylib", "libavcodec.62.dylib"),
+            ("libavutil.59.dylib", "libavcodec.61.dylib"),
+            ("libavutil.58.dylib", "libavcodec.60.dylib"),
+            ("libavutil.dylib", "libavcodec.dylib")
+        ];
+        foreach ((string utilName, string codecName) in macPairs)
         {
-            throw new DllNotFoundException(
-                "No se encontró libavutil de FFmpeg en macOS. Instálalo con Homebrew: brew install ffmpeg");
+            if (!TryLoadDylib([utilName], searchDirs, out IntPtr avUtil))
+                continue;
+            if (TryLoadDylib([codecName], searchDirs, out IntPtr avCodec))
+                return (avUtil, avCodec);
+            NativeLibrary.Free(avUtil);
         }
 
-        try
-        {
-            if (!TryLoadDylib(["libavcodec.62.dylib", "libavcodec.61.dylib", "libavcodec.dylib"], searchDirs, out IntPtr avCodec))
-            {
-                throw new DllNotFoundException(
-                    "No se encontró libavcodec de FFmpeg en macOS. Instálalo con Homebrew: brew install ffmpeg");
-            }
-            return (avUtil, avCodec);
-        }
-        catch
-        {
-            NativeLibrary.Free(avUtil);
-            throw;
-        }
+        throw new DllNotFoundException(
+            "No se encontró un par compatible de libavutil/libavcodec de FFmpeg en macOS. Instálalo con Homebrew: brew install ffmpeg");
     }
 
     public static string ResolveTool(string toolName)

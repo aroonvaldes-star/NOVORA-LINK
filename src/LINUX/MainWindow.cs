@@ -18,7 +18,7 @@ namespace NOVORA.Linux;
 
 public sealed partial class MainWindow : Window
 {
-    private static readonly string[] Navigation = ["Inicio", "VisionEngine", "LinkEngine", "ExInEngine", "Integración", "Streaming", "Configuración"];
+    private static readonly string[] Navigation = ["Streaming", "ExInEngine", "VisionEngine", "Inicio", "LinkEngine", "Integración", "Configuración"];
     private static readonly string[] VisionProfiles =
         ["Automático", "Competitivo", "Equilibrado", "Calidad", "Fluidez", "Software", "Móvil extremo", "Móvil ahorro"];
     private static readonly string[] CaptureResolutions =
@@ -83,6 +83,9 @@ public sealed partial class MainWindow : Window
     private readonly Image _brandEmblem = new();
     private readonly Image _brandWordmark = new();
     private readonly ComboBox _themeSelector = new();
+    private readonly Button _brandThemeButton = new();
+    private readonly Avalonia.Controls.Shapes.Path _brandThemeIcon = new() { Width = 15, Height = 15, Stretch = Stretch.Uniform };
+    private readonly TextBlock _brandThemeLabel = new() { FontSize = 11, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _navigation = new();
     private readonly Dictionary<string, AvaloniaControl> _pages = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -115,20 +118,31 @@ public sealed partial class MainWindow : Window
         LinuxTheme.ApplyIcon(this);
 
         _hostStatus.Text = "El control LAN está detenido.";
+        _hostStatus.Foreground = Brush("TextBrush");
         _settingsHostStatus.Text = _hostStatus.Text;
+        _settingsHostStatus.Foreground = Brush("TextBrush");
         _deviceStatus.Text = "Sin dispositivos Android conectados.";
+        _deviceStatus.Foreground = Brush("TextBrush");
         _pairingCode.Text = "------";
         _countdown.Text = "Válido durante 2 minutos";
+        _countdown.Foreground = Brush("MutedBrush");
         _fingerprint.IsReadOnly = true;
         _fingerprint.AcceptsReturn = true;
         _fingerprint.TextWrapping = TextWrapping.Wrap;
         _fingerprint.MinHeight = 66;
         _fingerprint.Watermark = "La huella aparecerá cuando prepares el control LAN.";
         _adbStatus.Text = "Consulta ADB pendiente.";
+        _adbStatus.Foreground = Brush("TextBrush");
         _linkState.Text = "Desconectado";
+        _linkState.Foreground = Brush("TextBrush");
         _linkMessage.Text = "Conecta el teléfono por USB o LAN y habilita LinkEngine desde AppControl.";
+        _linkMessage.Foreground = Brush("TextBrush");
         _linkPageState.Text = "Desconectado";
+        _linkPageState.Foreground = Brush("TextBrush");
         _linkPageMessage.Text = "Conecta el teléfono por USB o LAN y habilita LinkEngine desde AppControl.";
+        _visionState.Foreground = Brush("TextBrush");
+        _visionMessage.Foreground = Brush("TextBrush");
+        _visionSettingsStatus.Foreground = Brush("MutedBrush");
         _settingsHostStatus.Text = "El control LAN está detenido.";
 
         _addresses.MinWidth = 250;
@@ -169,7 +183,7 @@ public sealed partial class MainWindow : Window
     {
         var shell = new Grid
         {
-            RowDefinitions = new RowDefinitions("54,56,46,*"),
+            RowDefinitions = new RowDefinitions("60,80,32,*"),
             Background = Avalonia.Media.Brushes.Transparent
         };
         shell.Children.Add(BuildBrandBar());
@@ -223,24 +237,38 @@ public sealed partial class MainWindow : Window
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(1, 0, 7, 0)
+            Margin = new Thickness(14, 0, 7, 0)
         };
-        _brandEmblem.Width = 58;
-        _brandEmblem.Height = 56;
-        _brandEmblem.Stretch = Stretch.Uniform;
-        brand.Children.Add(_brandEmblem);
-        _brandWordmark.Width = 156;
-        _brandWordmark.Height = 42;
+        _brandWordmark.Width = 176;
+        _brandWordmark.Height = 40;
         _brandWordmark.Stretch = Stretch.Uniform;
         brand.Children.Add(_brandWordmark);
         row.Children.Add(brand);
         var windowButtons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 2,
+            Spacing = 4,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0)
         };
+        _brandThemeButton.Height = 32;
+        _brandThemeButton.Padding = new Thickness(12, 0);
+        _brandThemeButton.CornerRadius = new CornerRadius(16);
+        _brandThemeButton.BorderThickness = new Thickness(1.5);
+        _brandThemeButton.Margin = new Thickness(0, 0, 8, 0);
+        _brandThemeButton.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { _brandThemeIcon, _brandThemeLabel }
+        };
+        _brandThemeButton.Click += (_, _) =>
+        {
+            LinuxTheme.Apply(LinuxTheme.IsDark ? "Light" : "Dark");
+            _themeSelector.SelectedIndex = LinuxTheme.IsDark ? 1 : 0;
+        };
+        windowButtons.Children.Add(_brandThemeButton);
         windowButtons.Children.Add(WindowButton("M0.5,5.5 H9.5", () => WindowState = WindowState.Minimized));
         windowButtons.Children.Add(WindowButton("M0.5,0.5 H9.5 V9.5 H0.5 Z", () => WindowState =
             WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized));
@@ -265,34 +293,42 @@ public sealed partial class MainWindow : Window
         return button;
     }
 
+    private static string NavigationLabel(string page) => page switch
+    {
+        "Streaming" => "LIVE / REC",
+        "ExInEngine" => "ExIn - ENGINE",
+        "VisionEngine" => "VISION-ENGINE",
+        "Inicio" => "INICIO",
+        "LinkEngine" => "LINK - ENGINE",
+        "Integración" => "FUNCIONES",
+        "Configuración" => "CONFIGURACION",
+        _ => page
+    };
+
     private AvaloniaControl BuildNavigation()
     {
         _navigation.Orientation = Orientation.Horizontal;
         _navigation.HorizontalAlignment = HorizontalAlignment.Center;
         _navigation.VerticalAlignment = VerticalAlignment.Center;
-        _navigation.Spacing = 0;
+        _navigation.Spacing = 6;
         _navigation.Background = Brushes.Transparent;
-        _navigation.Margin = new Thickness(0, 0, 0, 1);
+        _navigation.Margin = new Thickness(0, 2, 0, 2);
         foreach (string page in Navigation)
         {
             var button = new Button
             {
                 Content = NavigationContent(page),
                 Tag = page,
-                MinWidth = page switch
-                {
-                    "Inicio" => 112,
-                    "VisionEngine" or "LinkEngine" or "ExInEngine" => 144,
-                    "Integración" or "Streaming" => 150,
-                    _ => 164
-                },
-                Height = 44,
-                Padding = new Thickness(12, 0),
+                MinWidth = page == "Inicio" ? 116 : 126,
+                Height = 68,
+                Padding = new Thickness(12, 6),
+                CornerRadius = new CornerRadius(12),
                 Background = Brushes.Transparent,
                 Foreground = Brush("TextBrush"),
-                BorderThickness = new Thickness(0),
-                FontSize = 15,
-                FontWeight = FontWeight.SemiBold
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Transparent,
+                FontSize = 11,
+                FontWeight = FontWeight.Bold
             };
             button.Classes.Add("nv-nav");
             button.Click += (_, _) => ShowPage(page);
@@ -301,42 +337,55 @@ public sealed partial class MainWindow : Window
         return _navigation;
     }
 
-    private static AvaloniaControl NavigationContent(string page)
+    private AvaloniaControl NavigationContent(string page)
     {
-        string geometry = page switch
+        AvaloniaControl icon;
+        if (page == "Inicio")
         {
-            "Inicio" => "M2,15 L16,2 30,15 27,18 27,30 19,30 19,21 13,21 13,30 5,30 5,18Z",
-            "VisionEngine" => "M2,3 L30,3 30,23 19,23 19,28 25,28 25,31 7,31 7,28 13,28 13,23 2,23Z M5,6 L5,20 27,20 27,6Z M12,9 L21,13 12,17Z",
-            "LinkEngine" => "M25,47 A21,21 0 1 1 47,25 M5,26 L45,26 M10,13 L42,13 M10,39 L25,39 M26,5 C13,16 13,36 26,47 M26,5 C34,12 38,19 37,27 M36,43 L32,47 C24,55 14,45 22,37 L30,29 C38,21 48,31 40,39 M43,36 L47,32 C55,24 65,34 57,42 L49,50 C41,58 31,48 39,40 M32,44 L47,35",
-            "ExInEngine" => "M10,8 C5,8 4,12 2,23 C1,29 5,30 9,25 L12,21 20,21 23,25 C27,30 31,29 30,23 L27,12 C26,8 23,8 20,8Z M10,12 L10,19 M7,15.5 L13,15.5 M22,12 L22,14 M25,15 L25,17",
-            "Integración" => "M8,3 L24,3 24,12 8,12Z M3,18 L13,18 13,28 3,28Z M19,18 L29,18 29,28 19,28Z M12,12 L12,16 M24,12 L24,16 M8,16 L24,16",
-            "Streaming" => "M16,12 A4,4 0 1 1 16,20 A4,4 0 1 1 16,12Z M9,5 A15,15 0 0 0 9,27 M23,5 A15,15 0 0 1 23,27",
-            _ => "M16,2 A14,14 0 1 1 16,30 A14,14 0 1 1 16,2Z M16,9 L16,23 M9,16 L23,16"
-        };
-        var path = new Avalonia.Controls.Shapes.Path
+            _brandEmblem.Width = 30;
+            _brandEmblem.Height = 30;
+            _brandEmblem.Stretch = Stretch.Uniform;
+            _brandEmblem.HorizontalAlignment = HorizontalAlignment.Center;
+            icon = _brandEmblem;
+        }
+        else
         {
-            Data = Geometry.Parse(geometry),
-            Width = 16,
-            Height = 16,
-            Stretch = Stretch.Uniform,
-            Fill = Brushes.Transparent,
-            Stroke = Brush("#93c5fd"),
-            StrokeThickness = 2,
-            Margin = new Thickness(0, 0, 7, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
+            string geometry = page switch
+            {
+                "VisionEngine" => "M2,3 L30,3 30,23 19,23 19,28 25,28 25,31 7,31 7,28 13,28 13,23 2,23Z M5,6 L5,20 27,20 27,6Z M12,9 L21,13 12,17Z",
+                "LinkEngine" => "M25,47 A21,21 0 1 1 47,25 M5,26 L45,26 M10,13 L42,13 M10,39 L25,39 M26,5 C13,16 13,36 26,47 M26,5 C34,12 38,19 37,27 M36,43 L32,47 C24,55 14,45 22,37 L30,29 C38,21 48,31 40,39 M43,36 L47,32 C55,24 65,34 57,42 L49,50 C41,58 31,48 39,40 M32,44 L47,35",
+                "ExInEngine" => "M10,8 C5,8 4,12 2,23 C1,29 5,30 9,25 L12,21 20,21 23,25 C27,30 31,29 30,23 L27,12 C26,8 23,8 20,8Z M10,12 L10,19 M7,15.5 L13,15.5 M22,12 L22,14 M25,15 L25,17",
+                "Integración" => "M8,3 L24,3 24,12 8,12Z M3,18 L13,18 13,28 3,28Z M19,18 L29,18 29,28 19,28Z M12,12 L12,16 M24,12 L24,16 M8,16 L24,16",
+                "Streaming" => "M16,12 A4,4 0 1 1 16,20 A4,4 0 1 1 16,12Z M9,5 A15,15 0 0 0 9,27 M23,5 A15,15 0 0 1 23,27",
+                _ => "M16,2 A14,14 0 1 1 16,30 A14,14 0 1 1 16,2Z M16,9 L16,23 M9,16 L23,16"
+            };
+            icon = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse(geometry),
+                Width = 24,
+                Height = 24,
+                Stretch = Stretch.Uniform,
+                Fill = Brushes.Transparent,
+                Stroke = Brush("BlueBrush"),
+                StrokeThickness = 2.1,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+        }
         return new StackPanel
         {
-            Orientation = Orientation.Horizontal,
+            Orientation = Orientation.Vertical,
+            Spacing = 5,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
-                path,
+                icon,
                 new TextBlock
                 {
-                    Text = page,
-                    VerticalAlignment = VerticalAlignment.Center
+                    Text = NavigationLabel(page),
+                    FontSize = 11,
+                    FontWeight = FontWeight.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center
                 }
             }
         };
@@ -344,25 +393,30 @@ public sealed partial class MainWindow : Window
 
     private AvaloniaControl BuildMessageBar()
     {
-        var bar = new Grid
+        var bar = new Border
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
             Background = Brush("PanelBrush2"),
-            Margin = new Thickness(0, 0, 0, 1)
+            BorderBrush = Brush("BorderBrush"),
+            BorderThickness = new Thickness(0, 0, 0, 1)
         };
         _messageDot.Width = 9;
         _messageDot.Height = 9;
         _messageDot.CornerRadius = new CornerRadius(6);
         _messageDot.Background = Brush("#22c55e");
         _messageDot.VerticalAlignment = VerticalAlignment.Center;
-        _messageDot.Margin = new Thickness(18, 0, 10, 0);
-        bar.Children.Add(_messageDot);
         _message.Text = "NOVORA listo.";
-        _message.Foreground = Brush("#dbe5f1");
+        _message.Foreground = Brush("TextBrush");
         _message.FontSize = 12;
+        _message.FontWeight = FontWeight.Medium;
         _message.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(_message, 1);
-        bar.Children.Add(_message);
+        bar.Child = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { _messageDot, _message }
+        };
         return bar;
     }
 
@@ -392,8 +446,8 @@ public sealed partial class MainWindow : Window
     private AvaloniaControl BuildIntegrationPage()
     {
         var content = PageContent();
-        AddPageHeading(content, "", $"Integración Android ↔ {PlatformRuntime.PlatformName}",
-            "Funciones que hacen que Android se comporte como una extensión de NOVORA.");
+
+        // Fila 1 (ancho completo): FILES V2 · Resumen de transferencias
         var files = new Grid { ColumnDefinitions = new ColumnDefinitions("*,1,*") };
         var sent = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 16, 0) };
         sent.Children.Add(Caption("Enviados al teléfono"));
@@ -423,46 +477,65 @@ public sealed partial class MainWindow : Window
         files.Children.Add(received);
         content.Children.Add(Card(new StackPanel
         {
-            Spacing = 10,
+            Spacing = 8,
             Children =
             {
-                SectionTitle("Archivos de esta sesión"),
-                Caption("El comparativo se actualiza cuando una transferencia termina correctamente."),
+                Label("FILES V2", "BlueBrush", 11, true),
+                SectionTitle("Resumen de transferencias"),
+                Caption("Intercambio de archivos Android ↔ Linux."),
                 files
             }
         }));
 
-        var cards = new UniformGrid { Columns=2,Rows=3 };
-        AddIntegrationCard(cards, "Clipboard", $"Android ↔ {PlatformRuntime.PlatformName} con {(PlatformRuntime.IsMacOS ? "Cmd+C / Cmd+V" : "Ctrl+C / Ctrl+V")} en la ventana de VisionEngine, sin historial sensible.", 0, 0);
-        var filesCard = new StackPanel { Spacing = 8 };
-        filesCard.Children.Add(SectionTitle("Archivos / Share"));
-        filesCard.Children.Add(Caption("Suelta aquí archivos o carpetas para enviarlos al teléfono."));
-        var receiveFolder = FlatButton("RECIBIR CARPETA NOVORA");
-        var changeFolder = FlatButton("CAMBIAR CARPETA");
-        var folderPath = Caption("Carpeta actual: " + _host.VisionSettings.ReceiveDirectory);
+        // Fila 2 (2 columnas): Clipboard + Archivos (Drag & Drop)
+        var clipCard = Card(new StackPanel
+        {
+            Spacing = 6,
+            Children =
+            {
+                Label("EXCHANGEVE", "BlueBrush", 11, true),
+                SectionTitle("Clipboard"),
+                Caption($"Android ↔ {PlatformRuntime.PlatformName} con {(PlatformRuntime.IsMacOS ? "Cmd+C / Cmd+V" : "Ctrl+C / Ctrl+V")} en VisionEngine, sin historial sensible.")
+            }
+        });
+        clipCard.Margin = new Thickness(0);
+
+        var filesCard = new StackPanel { Spacing = 6 };
+        filesCard.Children.Add(Label("EXCHANGEVE", "BlueBrush", 11, true));
+        filesCard.Children.Add(SectionTitle("Archivos (Drag & Drop)"));
+        filesCard.Children.Add(Caption("Arrastrar archivos a VE y sincronizar /sdcard/NOVORA."));
+        var receiveFolder = FlatButton("Sincronizar");
+        var changeFolder = FlatButton("Carpeta");
+        var folderPath = Caption("Carpeta: " + _host.VisionSettings.ReceiveDirectory);
         changeFolder.Click += async (_, _) =>
         {
             await ChooseVisionDirectoryAsync(false);
-            folderPath.Text = "Carpeta actual: " + _host.VisionSettings.ReceiveDirectory;
+            folderPath.Text = "Carpeta: " + _host.VisionSettings.ReceiveDirectory;
         };
         var folderButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         folderButtons.Children.Add(receiveFolder);
         folderButtons.Children.Add(changeFolder);
         filesCard.Children.Add(folderButtons);
         filesCard.Children.Add(folderPath);
-        // Channel state and its real cause; restarting capture is the only way to reopen a closed FILES channel.
         _integrationFilesStatus = Caption("Archivos: inicia VisionEngine para enviar o recibir.");
-        _integrationRestartButton = FlatButton("REINICIAR CAPTURA");
+        _integrationRestartButton = FlatButton("Reiniciar captura");
         _integrationRestartButton.Click += async (_, _) => await RestartCaptureVEAsync();
         filesCard.Children.Add(_integrationFilesStatus);
         filesCard.Children.Add(_integrationRestartButton);
         var filesBorder = Card(filesCard);
+        filesBorder.Margin = new Thickness(0);
         ConfigureIntegrationExchangeVE(filesBorder, receiveFolder);
-        PlaceIntegrationCard(cards, filesBorder, 2, 0);
-        AddIntegrationCard(cards, "Apps y notificaciones", $"Infraestructura de integración aún no disponible en {PlatformRuntime.PlatformName}.", 0, 2);
-        AddIntegrationCard(cards, "Display / ventanas", "Virtual display, resize y ventanas sólo cuando el backend las soporte.", 2, 2);
+
+        var midRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*"), Margin = new Thickness(0, 0, 0, 14) };
+        midRow.Children.Add(clipCard);
+        Grid.SetColumn(filesBorder, 2);
+        midRow.Children.Add(filesBorder);
+        content.Children.Add(midRow);
+
+        // Fila 3 (4 columnas): Micrófono + Apps + Display + Cámara
         var micStack = new StackPanel { Spacing = 6 };
-        micStack.Children.Add(SectionTitle("Micrófono Android"));
+        micStack.Children.Add(Label("AUDIO", "BlueBrush", 11, true));
+        micStack.Children.Add(SectionTitle("Micrófono"));
         var micCaption = Caption(MicrophoneCardText(_host.VisionSettings));
         var micButton = FlatButton(MicrophoneButtonText(_host.VisionSettings));
         micButton.Click += (_, _) =>
@@ -477,9 +550,24 @@ public sealed partial class MainWindow : Window
         };
         micStack.Children.Add(micCaption);
         micStack.Children.Add(micButton);
-        PlaceIntegrationCard(cards, Card(micStack), 0, 4);
-        AddIntegrationCard(cards, "Cámara / PC → Android", "Se mostrará cuando exista soporte real; no se simula la función.", 2, 4);
-        content.Children.Add(cards);
+        var micCard = Card(micStack); micCard.Margin = new Thickness(0);
+
+        Border PendingCard(string title, string desc)
+        {
+            var b = Card(new StackPanel { Spacing = 6, Children = { Label("PENDIENTE", "MutedBrush", 11, true), SectionTitle(title), Caption(desc) } });
+            b.Margin = new Thickness(0);
+            return b;
+        }
+        var appsCard = PendingCard("Apps y notificaciones", $"Infraestructura aún no disponible en {PlatformRuntime.PlatformName}.");
+        var dispCard = PendingCard("Display / ventanas", "Virtual display y resize sólo cuando el backend lo soporte.");
+        var camCard = PendingCard("Cámara / PC → Android", "Se mostrará cuando exista soporte real.");
+
+        var bottomRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*,14,*,14,*") };
+        bottomRow.Children.Add(micCard);
+        Grid.SetColumn(appsCard, 2); bottomRow.Children.Add(appsCard);
+        Grid.SetColumn(dispCard, 4); bottomRow.Children.Add(dispCard);
+        Grid.SetColumn(camCard, 6); bottomRow.Children.Add(camCard);
+        content.Children.Add(bottomRow);
         return ScrollPage(content);
     }
 
@@ -674,7 +762,11 @@ public sealed partial class MainWindow : Window
             var stack = new StackPanel { Spacing = 4 };
             stack.Children.Add(Caption(items[index].Label));
             items[index].Value.TextWrapping = TextWrapping.Wrap;
-            var value=new TextBlock { TextWrapping=TextWrapping.Wrap, Foreground=items[index].Value.Foreground };
+            var value = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            if (items[index].Value.IsSet(TextBlock.ForegroundProperty))
+                value.Bind(TextBlock.ForegroundProperty, new Avalonia.Data.Binding(nameof(TextBlock.Foreground)) { Source = items[index].Value });
+            else
+                value.Foreground = Brush("TextBrush");
             value.Bind(TextBlock.TextProperty,new Avalonia.Data.Binding(nameof(TextBlock.Text)) { Source=items[index].Value });
             stack.Children.Add(value);
             Grid.SetColumn(stack, index % 2 == 0 ? 0 : 2);
@@ -810,6 +902,33 @@ public sealed partial class MainWindow : Window
         _wordmarkBitmap?.Dispose();
         _emblemBitmap = emblem;
         _wordmarkBitmap = wordmark;
+        UpdateThemeBrandPill();
+    }
+
+    private void UpdateThemeBrandPill()
+    {
+        if (LinuxTheme.IsDark)
+        {
+            _brandThemeIcon.Data = Geometry.Parse("M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z");
+            _brandThemeIcon.Fill = Brush("#35D7E9");
+            _brandThemeIcon.Stroke = Brush("#35D7E9");
+            _brandThemeIcon.StrokeThickness = 1.2;
+            _brandThemeLabel.Text = "Dark";
+            _brandThemeLabel.Foreground = Brush("#E6F7FA");
+            _brandThemeButton.Background = Brush("#0F1D22");
+            _brandThemeButton.BorderBrush = Brush("#35D7E9");
+        }
+        else
+        {
+            _brandThemeIcon.Data = Geometry.Parse("M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 1v2 M12 21v2 M4.22 4.22l1.42 1.42 M18.36 18.36l1.42 1.42 M1 12h2 M21 12h2 M4.22 19.78l1.42-1.42 M18.36 5.64l1.42-1.42");
+            _brandThemeIcon.Fill = Brush("#F59E0B");
+            _brandThemeIcon.Stroke = Brush("#D97706");
+            _brandThemeIcon.StrokeThickness = 1.6;
+            _brandThemeLabel.Text = "Light";
+            _brandThemeLabel.Foreground = Brush("#92400E");
+            _brandThemeButton.Background = Brush("#FFFFFF");
+            _brandThemeButton.BorderBrush = Brush("#D97706");
+        }
     }
 
     private void RefreshAddresses()
@@ -1172,6 +1291,14 @@ public sealed partial class MainWindow : Window
         _timer.Stop();
         _host.ConnectionChanged -= HostOnConnectionChanged;
         _host.ConnectionNotice -= HostOnConnectionNotice;
+        try
+        {
+            await _streaming.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            SetMessage($"Error al cerrar el servicio de streaming {PlatformRuntime.PlatformName}: {ex.Message}", "#f87171");
+        }
         try
         {
             await _host.DisposeAsync();

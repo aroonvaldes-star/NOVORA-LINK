@@ -1,8 +1,10 @@
 using NOVORA.Service;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Channels;
 
 namespace NOVORA.VisionEngine.Audio;
 
@@ -57,12 +59,17 @@ public sealed class VEAudioPlayer : IDisposable
     private const int TelemetryFlushPeriodMsVE =
         1000;
 
+    private static readonly ConcurrentDictionary<string, IntPtr> LoadedSdlLibrariesVE =
+        new(StringComparer.OrdinalIgnoreCase);
+
     private readonly NLServiceNovoraPaths _paths;
 
     private readonly object _gateVE =
         new();
 
     private IntPtr _libraryVE;
+    private Channel<string>? _telemetryChannelVE;
+    private Task? _telemetryPumpTaskVE;
     private IntPtr _streamVE;
 
     private SdlInitSubSystemDelegate? _initVE;
@@ -119,13 +126,16 @@ public sealed class VEAudioPlayer : IDisposable
             throw new ArgumentNullException(
                 nameof(paths));
 
-        string desktop =
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.DesktopDirectory);
+        string logsDir =
+            Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "NOVORA-LINK",
+                "Logs");
 
         _telemetryPathVE =
             Path.Combine(
-                desktop,
+                logsDir,
                 "NOVORA-AUDIO-BT-VS-DIRECT.csv");
     }
 
@@ -646,8 +656,9 @@ public sealed class VEAudioPlayer : IDisposable
         try
         {
             _libraryVE =
-                NativeLibrary.Load(
-                    path);
+                LoadedSdlLibrariesVE.GetOrAdd(
+                    path,
+                    static sdlPath => NativeLibrary.Load(sdlPath));
 
             _initVE =
                 LoadVE<SdlInitSubSystemDelegate>(
@@ -699,14 +710,20 @@ public sealed class VEAudioPlayer : IDisposable
                 LoadVE<SdlGetErrorDelegate>(
                     "SDL_GetError");
 
-            if (
-                !_initVE(
-                    SdlInitAudioVE)
-            )
+            bool audioInitialized;
+            string? initError = null;
+            lock (SdlSharedGate.Gate)
+            {
+                audioInitialized = _initVE(SdlInitAudioVE);
+                if (!audioInitialized)
+                    initError = GetSdlErrorVE();
+            }
+
+            if (!audioInitialized)
             {
                 throw new InvalidOperationException(
                     "SDL_InitSubSystem(Audio) falló: " +
-                    GetSdlErrorVE());
+                    (initError ?? "error SDL desconocido"));
             }
 
             _audioSubsystemInitializedVE =
@@ -755,46 +772,71 @@ public sealed class VEAudioPlayer : IDisposable
 
     private void EnsureTelemetryVE()
     {
-        if (
-            _telemetryWriterVE is not null
-        )
+        if (!string.Equals(
+                Environment.GetEnvironmentVariable("NOVORA_AUDIO_TELEMETRY_CSV"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_telemetryChannelVE is not null)
         {
             return;
         }
 
         try
         {
-            FileStream stream =
-                new(
-                    _telemetryPathVE,
-                    FileMode.Create,
-                    FileAccess.Write,
-                    FileShare.ReadWrite);
+            string? dir = Path.GetDirectoryName(_telemetryPathVE);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
 
-            _telemetryWriterVE =
-                new StreamWriter(
-                    stream,
-                    new UTF8Encoding(
-                        encoderShouldEmitUTF8Identifier: true));
+            var channel = Channel.CreateBounded<string>(
+                new BoundedChannelOptions(256)
+                {
+                    SingleReader = true,
+                    SingleWriter = false,
+                    FullMode = BoundedChannelFullMode.DropOldest
+                });
 
-            _telemetryWriterVE.WriteLine(
-                "TimeUtc,Event,SelectedOutput,BoundDevice,BoundDeviceId,QueuedBytes,QueuedMs");
-
-            _telemetryWriterVE.Flush();
-
-            _lastTelemetryTickVE =
-                0;
-
-            _lastTelemetryFlushTickVE =
-                Environment.TickCount64;
+            _telemetryChannelVE = channel;
+            _lastTelemetryTickVE = 0;
+            _lastTelemetryFlushTickVE = Environment.TickCount64;
+            _telemetryPumpTaskVE = Task.Run(() => PumpTelemetryAsync(channel.Reader, _telemetryPathVE));
         }
         catch
         {
-            /*
-             * La telemetría nunca debe impedir que AudioVE reproduzca.
-             */
-            _telemetryWriterVE =
-                null;
+            _telemetryChannelVE = null;
+            _telemetryPumpTaskVE = null;
+        }
+    }
+
+    private static async Task PumpTelemetryAsync(ChannelReader<string> reader, string path)
+    {
+        try
+        {
+            await using var stream = new FileStream(
+                path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite, 4096, useAsync: true);
+            await using var writer = new StreamWriter(
+                stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            await writer.WriteLineAsync(
+                "TimeUtc,Event,SelectedOutput,BoundDevice,BoundDeviceId,QueuedBytes,QueuedMs").ConfigureAwait(false);
+            await writer.FlushAsync().ConfigureAwait(false);
+            long lastFlush = Environment.TickCount64;
+            await foreach (string line in reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                await writer.WriteLineAsync(line).ConfigureAwait(false);
+                long now = Environment.TickCount64;
+                if (now - lastFlush >= TelemetryFlushPeriodMsVE)
+                {
+                    await writer.FlushAsync().ConfigureAwait(false);
+                    lastFlush = now;
+                }
+            }
+            await writer.FlushAsync().ConfigureAwait(false);
+        }
+        catch
+        {
         }
     }
 
@@ -802,10 +844,10 @@ public sealed class VEAudioPlayer : IDisposable
         string eventName,
         bool force)
     {
-        StreamWriter? writer =
-            _telemetryWriterVE;
+        Channel<string>? channel =
+            _telemetryChannelVE;
 
-        if (writer is null)
+        if (channel is null)
         {
             return;
         }
@@ -864,31 +906,7 @@ public sealed class VEAudioPlayer : IDisposable
                         "0.000",
                         CultureInfo.InvariantCulture));
 
-        try
-        {
-            writer.WriteLine(
-                line);
-
-            if (
-                force ||
-                now -
-                    _lastTelemetryFlushTickVE >=
-                    TelemetryFlushPeriodMsVE
-            )
-            {
-                writer.Flush();
-
-                _lastTelemetryFlushTickVE =
-                    now;
-            }
-        }
-        catch
-        {
-            /*
-             * Fallo de diagnóstico:
-             * AudioVE continúa reproduciendo.
-             */
-        }
+        channel.Writer.TryWrite(line);
     }
 
     private static string EscapeCsvVE(
@@ -967,31 +985,20 @@ public sealed class VEAudioPlayer : IDisposable
 
     private void CleanupTelemetryVE()
     {
+        Channel<string>? channel = _telemetryChannelVE;
+        _telemetryChannelVE = null;
+        _telemetryPumpTaskVE = null;
+        channel?.Writer.TryComplete();
+
         StreamWriter? writer =
             _telemetryWriterVE;
 
         _telemetryWriterVE =
             null;
 
-        if (writer is null)
+        if (writer is not null)
         {
-            return;
-        }
-
-        try
-        {
-            writer.Flush();
-        }
-        catch
-        {
-        }
-
-        try
-        {
-            writer.Dispose();
-        }
-        catch
-        {
+            try { writer.Dispose(); } catch { }
         }
     }
 
@@ -1031,8 +1038,11 @@ public sealed class VEAudioPlayer : IDisposable
         {
             try
             {
-                _quitVE?.Invoke(
-                    SdlInitAudioVE);
+                lock (SdlSharedGate.Gate)
+                {
+                    _quitVE?.Invoke(
+                        SdlInitAudioVE);
+                }
             }
             catch
             {
@@ -1042,23 +1052,10 @@ public sealed class VEAudioPlayer : IDisposable
                 false;
         }
 
-        if (
-            _libraryVE !=
-            IntPtr.Zero
-        )
-        {
-            try
-            {
-                NativeLibrary.Free(
-                    _libraryVE);
-            }
-            catch
-            {
-            }
-
-            _libraryVE =
-                IntPtr.Zero;
-        }
+        // SDL3.dll permanece cargada en el proceso (compartida con ExIn y VideoVE)
+        // para evitar corrupción de heap cuando otro subsistema aún la referencia.
+        _libraryVE =
+            IntPtr.Zero;
 
         CleanupTelemetryVE();
     }

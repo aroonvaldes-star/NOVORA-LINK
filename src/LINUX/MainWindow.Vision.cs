@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.Platform.Storage;
+using NOVORA.Control;
 using NOVORA.Linux.VisionEngine;
 using AvaloniaControl = Avalonia.Controls.Control;
 
@@ -12,8 +13,11 @@ public sealed partial class MainWindow
 {
     private bool _veLoading;
     private bool _veBuilt;
-    private readonly ComboBox _veAcceleration = new() { ItemsSource = new[]{"Automática", "Software", "Forzada"} };
-    private readonly ComboBox _veBackend = new() { ItemsSource = LinuxVisionAcceleration.SupportedBackends };
+    private readonly ComboBox _veAcceleration = new();
+    private readonly ComboBox _veBackend = new() { IsEnabled = false };
+    private readonly StackPanel _veCustomPanel = new() { IsVisible = false, Spacing = 8 };
+    private readonly ComboBox _veCustomVendor = new();
+    private readonly ComboBox _veCustomBackend = new();
     private readonly ComboBox _vePresentation = new() { ItemsSource=new[]{"Ventana", "Pantalla completa"} };
     private readonly ComboBox _veMonitor = new();
     private readonly ComboBox _veAudio = new();
@@ -38,88 +42,124 @@ public sealed partial class MainWindow
     {
         _veBuilt=true; _veLoading=true;
         var content=PageContent();
-        AddPageHeading(content,"","VisionEngine · Pantalla y audio","Elige cómo ver y escuchar la pantalla del teléfono.");
-        var session=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto") };
-        var status=new StackPanel { Margin=new Thickness(0,0,20,0) };
-        status.Children.Add(SectionTitle("Estado de la pantalla"));
-        _visionMessage.Margin=new Thickness(0,6,0,0); _visionMessage.TextWrapping=Avalonia.Media.TextWrapping.Wrap;
-        status.Children.Add(_visionMessage); session.Children.Add(status);
-        _veStart.Content="VER PANTALLA"; _veStart.MinWidth=150; _veStart.Height=42;
-        _veStart.VerticalAlignment=VerticalAlignment.Center; StylePrimaryButton(_veStart);
-        _veStart.Click += async (_,_)=>await ToggleHomeVisionAsync();
-        _visionStopButton.Click += async (_,_)=>await StopVisionAsync();
-        Grid.SetColumn(_veStart,1); session.Children.Add(_veStart); content.Children.Add(Card(session));
 
-        _visionProfileSelector.ItemsSource=VisionProfiles;
-        _visionResolutionSelector.ItemsSource=CaptureResolutions;
-        _visionFpsSelector.ItemsSource=CaptureFrameRates;
-        _visionBitrateSelector.ItemsSource=CaptureBitrates;
-        var profile=new StackPanel();
-        profile.Children.Add(SectionTitle("Perfil de transmisión"));
-        profile.Children.Add(Caption("El perfil propone los valores de imagen y aceleración. Después puedes ajustar la calidad manualmente.",new Thickness(0,5,0,10)));
-        _visionProfileSelector.Margin=new Thickness(0,8,0,0); profile.Children.Add(_visionProfileSelector);
-        profile.Children.Add(Caption("El perfil se aplica al iniciar o reconectar la transmisión.",new Thickness(0,8,0,0)));
-        content.Children.Add(Card(profile));
+        // Fila superior (2 columnas): SESIÓN + PERFIL
+        var session = new StackPanel { Spacing = 8 };
+        session.Children.Add(Label("SESIÓN", "BlueBrush", 11, true));
+        session.Children.Add(SectionTitle("Elige cómo ver y escuchar la pantalla del teléfono."));
+        _visionMessage.Margin = new Thickness(0, 4, 0, 8);
+        _visionMessage.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        session.Children.Add(_visionMessage);
+        _veStart.Content = "INICIAR VE"; _veStart.MinWidth = 150; _veStart.Height = 40;
+        _veStart.HorizontalAlignment = HorizontalAlignment.Left;
+        StylePrimaryButton(_veStart);
+        _veStart.Click += async (_, _) => await ToggleHomeVisionAsync();
+        _visionStopButton.Click += async (_, _) => await StopVisionAsync();
+        session.Children.Add(_veStart);
+        var sessionCard = Card(session); sessionCard.Margin = new Thickness(0);
 
-        var outputs=new StackPanel();
-        outputs.Children.Add(SectionTitle("Dónde ver y escuchar"));
-        outputs.Children.Add(Caption("Selecciona el monitor de la PC, la forma de abrir la imagen y la salida de audio.",new Thickness(0,5,0,12)));
-        var outputFields=new Grid { ColumnDefinitions=new ColumnDefinitions("*,16,*") };
-        var display=new StackPanel();
-        display.Children.Add(SectionTitle("Monitor")); _veMonitor.Margin=new Thickness(0,8,0,14); display.Children.Add(_veMonitor);
-        display.Children.Add(SectionTitle("Presentación de la ventana")); _vePresentation.Margin=new Thickness(0,8,0,14); display.Children.Add(_vePresentation);
-        outputFields.Children.Add(display);
-        var sound=new StackPanel(); sound.Children.Add(SectionTitle("Salida de audio")); _veAudio.Margin=new Thickness(0,8,0,0); sound.Children.Add(_veAudio);
-        Grid.SetColumn(sound,2); outputFields.Children.Add(sound); outputs.Children.Add(outputFields); content.Children.Add(Card(outputs));
+        _visionProfileSelector.ItemsSource = VisionProfiles;
+        _visionResolutionSelector.ItemsSource = CaptureResolutions;
+        _visionFpsSelector.ItemsSource = CaptureFrameRates;
+        _visionBitrateSelector.ItemsSource = CaptureBitrates;
+        var profile = new StackPanel { Spacing = 8 };
+        profile.Children.Add(Label("PERFIL", "BlueBrush", 11, true));
+        profile.Children.Add(SectionTitle("Calidad y perfil"));
+        profile.Children.Add(Caption("Selecciona el perfil de transmisión para esta sesión."));
+        _visionProfileSelector.Margin = new Thickness(0, 4, 0, 0);
+        profile.Children.Add(_visionProfileSelector);
+        profile.Children.Add(Caption("El perfil se aplica al iniciar o reconectar la transmisión."));
+        var profileCard = Card(profile); profileCard.Margin = new Thickness(0);
 
-        var quality=new StackPanel();
-        quality.Children.Add(Caption("Cambiar estos valores sustituye los sugeridos por el perfil. Se guardan para la siguiente transmisión.",new Thickness(0,0,0,12)));
-        quality.Children.Add(VeFields(("Resolución",_visionResolutionSelector),("FPS",_visionFpsSelector),("Calidad / bitrate",_visionBitrateSelector)));
-        content.Children.Add(VeExpander("Ajustar calidad manualmente",quality));
-        var options=new StackPanel();
-        _veVsync.Content="Presentación dinámica"; _veVsync.Margin=new Thickness(0,0,0,6); options.Children.Add(_veVsync);
-        options.Children.Add(Caption("Ajusta la presentación al refresco de la pantalla. Puede cambiarse durante la sesión.",new Thickness(0,0,0,14)));
-        _veLatency.Content="Optimización de latencia"; _veLatency.Margin=new Thickness(0,0,0,6); options.Children.Add(_veLatency);
-        options.Children.Add(Caption("Solicita decodificación de baja latencia al iniciar el video, sin cambiar resolución ni bitrate."));
-        options.Children.Add(_veAudioEnabled); options.Children.Add(_veInput);
-        options.Children.Add(Caption("La entrada requiere Accesibilidad de LINK Control y se envía con la ventana de video enfocada."));
-        content.Children.Add(VeExpander("Opciones experimentales",options));
+        var topRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*"), Margin = new Thickness(0, 0, 0, 14) };
+        topRow.Children.Add(sessionCard);
+        Grid.SetColumn(profileCard, 2);
+        topRow.Children.Add(profileCard);
+        content.Children.Add(topRow);
 
-        var diagnostics=new StackPanel { Spacing=8 };
-        diagnostics.Children.Add(SectionTitle("Aceleración disponible en esta PC"));
+        // Fila inferior (3 columnas): ACELERACIÓN FORZADA + SALIDAS + AJUSTAR CALIDAD MANUALMENTE
+        var diagnostics = new StackPanel { Spacing = 8 };
+        diagnostics.Children.Add(Label("ACELERACIÓN FORZADA", "BlueBrush", 11, true));
+        diagnostics.Children.Add(SectionTitle("Selección automática con respaldo software."));
         diagnostics.Children.Add(_veDiagnostic);
-        diagnostics.Children.Add(VeFields(("Modo",_veAcceleration),("Backend forzado",_veBackend)));
-        var probe=FlatButton("Comprobar aceleración real");
-        probe.Click += async (_,_)=>
+        diagnostics.Children.Add(VeFields(("Aceleración", _veAcceleration), ("Backend resuelto", _veBackend)));
+        var customize = FlatButton("Personalizar");
+        customize.Click += (_, _) =>
         {
-            probe.IsEnabled=false; _veDiagnostic.Text="Probando decodificación hardware y descarga de frames…";
-            try { var backends=await Task.Run(()=>LinuxVisionAcceleration.ProbeAsync(CancellationToken.None)); _veDiagnostic.Text=string.Join("\n",backends); }
-            catch (Exception ex) { _veDiagnostic.Text=ex.Message; }
-            finally { probe.IsEnabled=true; }
+            _veCustomPanel.IsVisible = !_veCustomPanel.IsVisible;
+            if (_veCustomPanel.IsVisible) SyncCustomAccelerationUi();
         };
-        diagnostics.Children.Add(probe);
-        var refresh=FlatButton("Actualizar monitores y audio"); refresh.Click += (_,_)=>RefreshVeOutputs(); diagnostics.Children.Add(refresh);
-        content.Children.Add(VeExpander("Diagnóstico técnico de VisionEngine",diagnostics));
+        _veCustomVendor.ItemsSource = NLAccelerationProfile.VendorsFor(LinuxVisionAcceleration.Platform)
+            .Select(NLAccelerationProfile.VendorName).ToArray();
+        _veCustomVendor.SelectedIndex = 0;
+        _veCustomVendor.SelectionChanged += (_, _) => PopulateCustomBackends();
+        PopulateCustomBackends();
+        _veCustomPanel.Children.Add(VeFields(("Proveedor", _veCustomVendor), ("Backend", _veCustomBackend)));
+        var saveCustom = FlatButton("Guardar");
+        saveCustom.Click += (_, _) => SaveCustomAcceleration();
+        var clearCustom = FlatButton("Automático");
+        clearCustom.Click += (_, _) => VeAction(() =>
+        {
+            _host.ConfigureVisionSettings(_host.VisionSettings with
+            {
+                Acceleration = "Automatic", CustomAcceleration = null, HardwareBackend = LinuxVisionAcceleration.DefaultBackend
+            });
+            SyncVisionUi();
+        });
+        _veCustomPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { saveCustom, clearCustom } });
+        var probe = FlatButton("Comprobar real");
+        probe.Click += async (_, _) =>
+        {
+            probe.IsEnabled = false; _veDiagnostic.Text = "Probando decodificación hardware y descarga de frames…";
+            try { var backends = await Task.Run(() => LinuxVisionAcceleration.ProbeAsync(CancellationToken.None)); _veDiagnostic.Text = string.Join("\n", backends); }
+            catch (Exception ex) { _veDiagnostic.Text = ex.Message; }
+            finally { probe.IsEnabled = true; }
+        };
+        diagnostics.Children.Add(new WrapPanel { Children = { probe, customize } });
+        diagnostics.Children.Add(_veCustomPanel);
+        var diagCard = Card(diagnostics); diagCard.Margin = new Thickness(0);
 
-        var recording=new StackPanel { Spacing=8 };
-        var mediaButtons=new WrapPanel {  };
-        foreach (var button in new[]{_veRecord,_veRecordStop,_veSend,_veSendFolder,_veCancelSend}) { StyleFlatButton(button); button.Margin=new Thickness(0,0,12,12); mediaButtons.Children.Add(button); }
-        _veRecord.Click += (_,_)=>VeAction(_host.StartVisionRecording);
-        _veRecordStop.Click += async (_,_)=> { try { if (_host.VisionRuntime is { } runtime) await runtime.StopRecordingAsync(); } catch (Exception ex) { _veRecording.Text=ex.Message; } };
-        _veSend.Click += async (_,_)=>await SendVisionSelectionAsync(false);
-        _veSendFolder.Click += async (_,_)=>await SendVisionSelectionAsync(true);
-        _veCancelSend.Click += (_,_)=>_veTransfer?.Cancel();
-        recording.Children.Add(mediaButtons); recording.Children.Add(_veRecording); recording.Children.Add(_veFiles);
-        var directories=new WrapPanel {  };
-        var captureDir=FlatButton("Carpeta de grabaciones"); var receiveDir=FlatButton("Carpeta de recibidos");
-        captureDir.Click += async (_,_)=>await ChooseVisionDirectoryAsync(true);
-        receiveDir.Click += async (_,_)=>await ChooseVisionDirectoryAsync(false);
-        captureDir.Margin=new Thickness(0,0,12,12); receiveDir.Margin=new Thickness(0,0,12,12);
-        directories.Children.Add(captureDir); directories.Children.Add(receiveDir);
-        recording.Children.Add(directories); recording.Children.Add(_veDirectories);
-        recording.Children.Add(Caption("MKV conserva el video H.264 y audio disponible. Al rotar se crea otro segmento. Los archivos usan FILES V2 autenticado durante VE."));
-        content.Children.Add(VeExpander("Grabación y archivos",recording));
+        var outputs = new StackPanel { Spacing = 6 };
+        outputs.Children.Add(Label("SALIDAS", "BlueBrush", 11, true));
+        outputs.Children.Add(SectionTitle("Monitor y audio"));
+        outputs.Children.Add(Caption("Destino de ventana y reproducción de audio."));
+        outputs.Children.Add(Caption("Monitor")); outputs.Children.Add(_veMonitor);
+        outputs.Children.Add(Caption("Presentación")); outputs.Children.Add(_vePresentation);
+        outputs.Children.Add(Caption("Salida de audio")); outputs.Children.Add(_veAudio);
+        var refresh = FlatButton("Actualizar"); refresh.Click += (_, _) => RefreshVeOutputs();
+        refresh.Margin = new Thickness(0, 6, 0, 0);
+        outputs.Children.Add(refresh);
+        var outputsCard = Card(outputs); outputsCard.Margin = new Thickness(0);
+
+        var quality = new StackPanel { Spacing = 6 };
+        quality.Children.Add(Label("EXPANDER", "BlueBrush", 11, true));
+        quality.Children.Add(SectionTitle("Ajustar calidad manualmente"));
+        quality.Children.Add(Caption("Resolución, bitrate y FPS objetivo."));
+        quality.Children.Add(VeFields(("Resolución", _visionResolutionSelector), ("FPS", _visionFpsSelector), ("Bitrate", _visionBitrateSelector)));
+        _veVsync.Content = "Presentación dinámica";
+        _veLatency.Content = "Baja latencia";
+        quality.Children.Add(_veVsync);
+        quality.Children.Add(_veLatency);
+        quality.Children.Add(_veAudioEnabled);
+        quality.Children.Add(_veInput);
+        var qualityCard = Card(quality); qualityCard.Margin = new Thickness(0);
+
+        var bottomRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,14,*,14,*") };
+        bottomRow.Children.Add(diagCard);
+        Grid.SetColumn(outputsCard, 2);
+        bottomRow.Children.Add(outputsCard);
+        Grid.SetColumn(qualityCard, 4);
+        bottomRow.Children.Add(qualityCard);
+        content.Children.Add(bottomRow);
         content.Children.Add(_visionSettingsStatus);
+
+        // Mantener handlers de grabación/envío disponibles para LIVE / REC e Integración
+        _veRecord.Click += (_, _) => VeAction(_host.StartVisionRecording);
+        _veRecordStop.Click += async (_, _) => { try { if (_host.VisionRuntime is { } runtime) await runtime.StopRecordingAsync(); } catch (Exception ex) { _veRecording.Text = ex.Message; } };
+        _veSend.Click += async (_, _) => await SendVisionSelectionAsync(false);
+        _veSendFolder.Click += async (_, _) => await SendVisionSelectionAsync(true);
+        _veCancelSend.Click += (_, _) => _veTransfer?.Cancel();
+
         foreach (var combo in new[]{_visionResolutionSelector,_visionFpsSelector,_visionBitrateSelector,_veAcceleration,_veBackend,_veMonitor,_veAudio,_vePresentation})
         { StyleSelector(combo); combo.SelectionChanged += (_,_)=>SaveVisionFromUi(); }
         _visionProfileSelector.SelectionChanged += (_,_)=>
@@ -129,7 +169,7 @@ public sealed partial class MainWindow
             {
                 var old=_host.VisionSettings; var preset=LinuxVisionSettings.ForProfile(profile);
                 _host.ConfigureVisionSettings(old with { Profile=preset.Profile,Bitrate=preset.Bitrate,MaxSize=preset.MaxSize,Fps=preset.Fps,
-                    Acceleration=preset.Acceleration,LowLatency=preset.LowLatency,VSync=preset.VSync });
+                    Acceleration=preset.Acceleration,HardwareBackend=preset.HardwareBackend,LowLatency=preset.LowLatency,VSync=preset.VSync });
                 SyncVisionUi();
             });
         };
@@ -200,8 +240,14 @@ public sealed partial class MainWindow
             var s=_host.VisionSettings; _veDisplayed=s;
             _visionProfileSelector.SelectedItem=VisionProfiles.FirstOrDefault(p=>LinuxVisionSettings.ProfileId(p)==s.Profile);
             _visionResolutionSelector.SelectedItem=s.MaxSize.ToString(); _visionFpsSelector.SelectedItem=s.Fps.ToString(); _visionBitrateSelector.SelectedItem=s.Bitrate;
-            _veAcceleration.SelectedItem=s.Acceleration switch {"Forced"=>"Forzada","Software"=>"Software",_=>"Automática"};
-            _veBackend.SelectedItem=s.HardwareBackend; _veBackend.IsEnabled=s.Acceleration=="Forced";
+            var accelerationOptions=s.AccelerationOptions;
+            _veAcceleration.ItemsSource=accelerationOptions.Select(o=>o.Label).ToArray();
+            _veAcceleration.SelectedItem=s.Acceleration=="Software"
+                ? accelerationOptions[^1].Label
+                : accelerationOptions.Count>1 ? accelerationOptions[0].Label : accelerationOptions[^1].Label;
+            SyncCustomAccelerationUi();
+            string resolvedBackend=ResolvedBackend(s);
+            _veBackend.ItemsSource=new[]{ resolvedBackend }; _veBackend.SelectedItem=resolvedBackend;
             _vePresentation.SelectedIndex=s.Fullscreen?1:0; _veAudioEnabled.IsChecked=s.AudioEnabled; _veInput.IsChecked=s.RemoteInput;
             _veLatency.IsChecked=s.LowLatency; _veVsync.IsChecked=s.VSync;
             if (_veMonitor.ItemsSource is IEnumerable<LinuxOutputDevice> monitors) _veMonitor.SelectedItem=VeOutputSelection(monitors,s.MonitorId,s.MonitorName);
@@ -210,6 +256,73 @@ public sealed partial class MainWindow
         }
         finally { _veLoading=loading; }
     }
+    private void SyncCustomAccelerationUi()
+    {
+        var custom=_host.VisionSettings.CustomAcceleration;
+        if (custom is null)
+        {
+            _veCustomVendor.SelectedItem=NLAccelerationProfile.VendorName(LinuxVisionAcceleration.Vendor);
+            PopulateCustomBackends();
+            return;
+        }
+        _veCustomVendor.SelectedItem=NLAccelerationProfile.VendorName(custom.Vendor);
+        PopulateCustomBackends();
+        string[] backends=BackendsForCustomVendor();
+        int index=Array.FindIndex(backends,b=>string.Equals(b,custom.Backend,StringComparison.OrdinalIgnoreCase));
+        if (index>=0) _veCustomBackend.SelectedIndex=index;
+    }
+
+    private string[] BackendsForCustomVendor()
+    {
+        string vendorName=_veCustomVendor.SelectedItem as string ?? "Nvidia";
+        return NLAccelerationProfile.BackendsFor(NLAccelerationProfile.NormalizeVendor(vendorName),
+            LinuxVisionAcceleration.Platform).ToArray();
+    }
+
+    private void PopulateCustomBackends()
+    {
+        _veCustomBackend.ItemsSource=BackendsForCustomVendor().Select(BackendLabelFor).ToArray();
+        _veCustomBackend.SelectedIndex=0;
+    }
+
+    private static string BackendLabelFor(string backend) => backend switch
+    {
+        "cuda" or "nvdec" or "NvidiaNvdec" => "Hardware · NVDEC/CUDA",
+        "qsv" => "Hardware · QSV",
+        "vaapi" or "amf" => "Hardware · VAAPI/AMF",
+        "videotoolbox" => "Hardware · VideoToolbox",
+        _ => "Software"
+    };
+
+    private void SaveCustomAcceleration()
+    {
+        string vendorName=_veCustomVendor.SelectedItem as string ?? "";
+        string[] backends=BackendsForCustomVendor();
+        int index=_veCustomBackend.SelectedIndex;
+        if (index<0 || index>=backends.Length) return;
+        NLAccelerationCustomProfile? custom=NLAccelerationProfile.CreateCustom(
+            LinuxVisionAcceleration.Platform, vendorName, backends[index]);
+        if (custom is null)
+        {
+            SetMessage("Perfil personalizado no válido para esta plataforma.","#fbbf24");
+            return;
+        }
+        VeAction(()=>
+        {
+            _host.ConfigureVisionSettings(_host.VisionSettings with
+            {
+                Acceleration="Custom", CustomAcceleration=custom, HardwareBackend=custom.Backend
+            });
+            SyncVisionUi();
+        });
+    }
+
+    private static string ResolvedBackend(LinuxVisionSettings settings)
+    {
+        var options=LinuxVisionAcceleration.Options(settings);
+        return (settings.Acceleration=="Software" || options.Count==1 ? options[^1] : options[0]).Backend;
+    }
+
     private void SaveVisionFromUi()
     {
         if (_veLoading || _visionProfileSelector.SelectedItem is not string profile || _visionBitrateSelector.SelectedItem is not string bitrate ||
@@ -221,10 +334,16 @@ public sealed partial class MainWindow
             var preset=LinuxVisionSettings.ForProfile(profileId);
             bitrate=preset.Bitrate; size=preset.MaxSize; fps=preset.Fps; _veAudioEnabled.IsChecked=false;
         }
+        string selectedAcceleration=_veAcceleration.SelectedItem as string ?? "Software";
+        bool software=selectedAcceleration.StartsWith("Software", StringComparison.Ordinal);
+        bool custom=selectedAcceleration.StartsWith("Personalizado", StringComparison.Ordinal);
+        NLAccelerationCustomProfile? customProfile=custom ? _host.VisionSettings.CustomAcceleration : null;
         VeAction(()=>_host.ConfigureVisionSettings(_host.VisionSettings with {
             Profile=profileId,Bitrate=bitrate,MaxSize=size,Fps=fps,
-            Acceleration=(_veAcceleration.SelectedItem as string) switch {"Forzada"=>"Forced","Software"=>"Software",_=>"Automatic"},
-            HardwareBackend=_veBackend.SelectedItem as string ?? LinuxVisionAcceleration.DefaultBackend,MonitorId=(_veMonitor.SelectedItem as LinuxOutputDevice)?.Id ?? 0,
+            Acceleration=software ? "Software" : custom ? "Custom" : "Automatic",
+            CustomAcceleration=customProfile,
+            HardwareBackend=software ? "software" : customProfile?.Backend ?? LinuxVisionAcceleration.DefaultBackend,
+            MonitorId=(_veMonitor.SelectedItem as LinuxOutputDevice)?.Id ?? 0,
             AudioDeviceId=(_veAudio.SelectedItem as LinuxOutputDevice)?.Id ?? 0,
             MonitorName=(_veMonitor.SelectedItem as LinuxOutputDevice) is { Id: not 0 } monitor ? monitor.Name : "",
             AudioDeviceName=(_veAudio.SelectedItem as LinuxOutputDevice) is { Id: not 0 } output ? output.Name : "",Fullscreen=_vePresentation.SelectedIndex==1,

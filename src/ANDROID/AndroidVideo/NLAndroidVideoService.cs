@@ -28,6 +28,7 @@ public sealed class NLAndroidVideoService : Service
     private const string ResultExtra = "novora.video.result";
     private const string ProjectionExtra = "novora.video.projection";
     private static int _expectReconfiguration;
+    private readonly SemaphoreSlim _stopGate = new(1, 1);
     private CancellationTokenSource? _lifetime;
     private Task _run = Task.CompletedTask;
     private MediaProjection? _projection;
@@ -213,14 +214,27 @@ public sealed class NLAndroidVideoService : Service
                 NetworkStream audioStream = _audioClient.GetStream();
                 await audioStream.WriteAsync(Convert.FromHexString(offer.AudioToken), feed.Token);
                 bool microphone = offer.AudioSource == NLControlAudioSource.Microphone;
-                // The PC waits for this channel, so it stays connected but silent when the microphone
-                // permission is missing; the video session keeps running.
-                if (microphone && CheckSelfPermission(Android.Manifest.Permission.RecordAudio) != Permission.Granted)
-                    Android.Util.Log.Warn("NOVORA-AUDIO", "Micrófono sin permiso RECORD_AUDIO; el audio queda en silencio.");
+                // Tanto AudioPlaybackCapture (salida interna) como Micrófono requieren RECORD_AUDIO.
+                // El PC espera este canal; si falta el permiso o Android rechaza la captura, el canal
+                // queda conectado en silencio y VisionEngine continúa en modo solo video.
+                if (CheckSelfPermission(Android.Manifest.Permission.RecordAudio) != Permission.Granted)
+                    Android.Util.Log.Warn("NOVORA-AUDIO", "Audio USB sin permiso RECORD_AUDIO; VisionEngine continúa en solo video.");
                 else
                 {
-                    _audioCapture = new NLAndroidAudioCapture(this, _projection, offer.MuteDeviceAudio, microphone);
-                    await _audioCapture.StartAsync(audioStream, feed.Token);
+                    try
+                    {
+                        _audioCapture = new NLAndroidAudioCapture(this, _projection, offer.MuteDeviceAudio, microphone);
+                        await _audioCapture.StartAsync(audioStream, feed.Token);
+                    }
+                    catch (Exception ex) when (ex is Java.Lang.SecurityException or Java.Lang.UnsupportedOperationException or InvalidOperationException)
+                    {
+                        Android.Util.Log.Warn("NOVORA-AUDIO", $"Audio USB degradado a solo video: {ex.Message}");
+                        if (_audioCapture is not null)
+                        {
+                            try { await _audioCapture.DisposeAsync(); } catch { }
+                            _audioCapture = null;
+                        }
+                    }
                 }
             }
 
@@ -502,40 +516,48 @@ public sealed class NLAndroidVideoService : Service
 
     private async Task StopVideoAsync()
     {
-        CancelExpectedReconfiguration();
-        var lifetime = Interlocked.Exchange(ref _lifetime, null);
-        TryCancel(lifetime);
-        Interlocked.Exchange(ref _capturePolicySession, null)?.Close();
-        try { _display?.Release(); } catch { }
-        _display = null;
-        if (_compositor is not null) await _compositor.DisposeAsync();
-        _compositor = null;
-        if (_projection is not null && _projectionCallback is not null)
+        await _stopGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            try { _projection.UnregisterCallback(_projectionCallback); } catch { }
+            CancelExpectedReconfiguration();
+            var lifetime = Interlocked.Exchange(ref _lifetime, null);
+            TryCancel(lifetime);
+            Interlocked.Exchange(ref _capturePolicySession, null)?.Close();
+            try { _display?.Release(); } catch { }
+            _display = null;
+            if (_compositor is not null) await _compositor.DisposeAsync();
+            _compositor = null;
+            if (_projection is not null && _projectionCallback is not null)
+            {
+                try { _projection.UnregisterCallback(_projectionCallback); } catch { }
+            }
+            _projectionCallback = null;
+            try { _projection?.Stop(); } catch { }
+            _projection = null;
+            if (_encoder is not null) await _encoder.DisposeAsync();
+            _encoder = null;
+            if (_audioCapture is not null && OperatingSystem.IsAndroidVersionAtLeast(29))
+                await _audioCapture.DisposeAsync();
+            _audioCapture = null;
+            try { _client?.Dispose(); } catch { }
+            _client = null;
+            try { _controlClient?.Dispose(); } catch { }
+            _controlClient = null;
+            try { _filesClient?.Dispose(); } catch { }
+            _filesClient = null;
+            try { _audioClient?.Dispose(); } catch { }
+            _audioClient = null;
+            try { await _controlTask.ConfigureAwait(false); }
+            catch (Exception ex) when (ex is System.OperationCanceledException or IOException or ObjectDisposedException) { }
+            _controlTask = Task.CompletedTask;
+            lifetime?.Dispose();
+            StopForeground(StopForegroundFlags.Remove);
+            StopSelf();
         }
-        _projectionCallback = null;
-        try { _projection?.Stop(); } catch { }
-        _projection = null;
-        if (_encoder is not null) await _encoder.DisposeAsync();
-        _encoder = null;
-        if (_audioCapture is not null && OperatingSystem.IsAndroidVersionAtLeast(29))
-            await _audioCapture.DisposeAsync();
-        _audioCapture = null;
-        try { _client?.Dispose(); } catch { }
-        _client = null;
-        try { _controlClient?.Dispose(); } catch { }
-        _controlClient = null;
-        try { _filesClient?.Dispose(); } catch { }
-        _filesClient = null;
-        try { _audioClient?.Dispose(); } catch { }
-        _audioClient = null;
-        try { await _controlTask.ConfigureAwait(false); }
-        catch (Exception ex) when (ex is System.OperationCanceledException or IOException or ObjectDisposedException) { }
-        _controlTask = Task.CompletedTask;
-        lifetime?.Dispose();
-        StopForeground(StopForegroundFlags.Remove);
-        StopSelf();
+        finally
+        {
+            _stopGate.Release();
+        }
     }
 
     public override void OnDestroy()

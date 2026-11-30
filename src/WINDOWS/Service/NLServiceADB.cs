@@ -28,6 +28,9 @@ public sealed class NLServiceADB
     private static readonly TimeSpan AdbLongCommandTimeout =
         TimeSpan.FromSeconds(120);
 
+    private static readonly TimeSpan AdbTransferTimeout =
+        TimeSpan.FromMinutes(10);
+
     private readonly NLServiceNovoraPaths _paths;
     private readonly SemaphoreSlim _serverGate = new(1, 1);
     private readonly SemaphoreSlim _deviceGate = new(1, 1);
@@ -446,7 +449,8 @@ public sealed class NLServiceADB
                 remotePath,
                 localPath
             },
-            cancellationToken);
+            cancellationToken,
+            AdbTransferTimeout);
 
     public Task<string> PushAsync(
         string serial,
@@ -462,7 +466,8 @@ public sealed class NLServiceADB
                 localPath,
                 remotePath
             },
-            cancellationToken);
+            cancellationToken,
+            AdbTransferTimeout);
 
     public async Task<byte[]> CaptureScreenAsync(
         string serial,
@@ -489,26 +494,45 @@ public sealed class NLServiceADB
         await using var output =
             new MemoryStream();
 
+        using var deadline =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(AdbCommandTimeout);
+
         // Iniciamos la lectura de stdout y stderr ANTES de esperar al proceso.
         var copyTask =
             process.StandardOutput
                 .BaseStream
                 .CopyToAsync(
                     output,
-                    cancellationToken);
+                    deadline.Token);
 
         var errorTask =
             process.StandardError
                 .ReadToEndAsync(
-                    cancellationToken);
+                    deadline.Token);
 
-        // CAMBIO AQUÍ: Usamos Task.WhenAll para esperar a que terminen 
-        // las lecturas y el proceso, garantizando que nunca haya un deadlock.
-        await Task.WhenAll(
-            copyTask,
-            errorTask,
-            process.WaitForExitAsync(
-                cancellationToken));
+        try
+        {
+            // Usamos Task.WhenAll para esperar a que terminen las lecturas y el proceso.
+            await Task.WhenAll(
+                copyTask,
+                errorTask,
+                process.WaitForExitAsync(
+                    deadline.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (!process.HasExited) process.Kill(); } catch (Exception) { }
+            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); } catch (Exception) { }
+            _ = copyTask.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+            _ = errorTask.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+
+            if (cancellationToken.IsCancellationRequested)
+                throw;
+
+            throw new TimeoutException(
+                $"ADB no respondió en {AdbCommandTimeout.TotalSeconds:0} s al capturar la pantalla.");
+        }
 
         // Ahora es seguro leer los resultados.
         var error =
@@ -1510,9 +1534,31 @@ public sealed class NLServiceADB
         }
     }
 
+    private static TimeSpan ResolveCommandTimeout(string[] argumentList, TimeSpan? timeoutOverride)
+    {
+        if (timeoutOverride.HasValue)
+            return timeoutOverride.Value;
+
+        if (argumentList.Any(a => a.StartsWith("wait-for-", StringComparison.OrdinalIgnoreCase)))
+            return Timeout.InfiniteTimeSpan;
+
+        if (argumentList.Any(a =>
+                string.Equals(a, "push", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(a, "pull", StringComparison.OrdinalIgnoreCase)))
+            return AdbTransferTimeout;
+
+        if (argumentList.Any(a =>
+                string.Equals(a, "install", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(a, "install-multiple", StringComparison.OrdinalIgnoreCase)))
+            return AdbLongCommandTimeout;
+
+        return AdbCommandTimeout;
+    }
+
     private async Task<string> RunAsync(
         IEnumerable<string> arguments,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? timeoutOverride = null)
     {
         _paths.ValidateRequiredTools();
 
@@ -1523,11 +1569,9 @@ public sealed class NLServiceADB
             CreateStartInfo(
                 argumentList);
 
-        // Un comando colgado no debe bloquear _deviceGate ni dejar adb.exe huérfano.
-        var timeout =
-            argumentList.Any(a => string.Equals(a, "install", StringComparison.OrdinalIgnoreCase))
-                ? AdbLongCommandTimeout
-                : AdbCommandTimeout;
+        // Un comando colgado no debe bloquear _deviceGate ni dejar adb.exe huérfano,
+        // pero wait-for-device se cancela solo por token y push/pull/install usan plazos largos.
+        var timeout = ResolveCommandTimeout(argumentList, timeoutOverride);
 
         using var process =
             Process.Start(info)
@@ -1544,7 +1588,8 @@ public sealed class NLServiceADB
 
         using var deadline =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(timeout);
+        if (timeout != Timeout.InfiniteTimeSpan)
+            deadline.CancelAfter(timeout);
 
         try
         {

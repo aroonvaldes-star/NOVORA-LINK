@@ -101,6 +101,7 @@ public sealed record NLControlInputResponse(int Type, string? Text = null, ulong
     public const int CapturePolicyAckType = 3;
     public const int NetworkEchoType = 4;
     public const int CaptureTelemetryType = 5;
+    public const int InputErrorType = 6;
 }
 
 /// <summary>Framed JSON: USB uses loopback ADB; LAN requires the pinned TLS transport. Never expose raw frames on a LAN socket.</summary>

@@ -342,6 +342,14 @@ public sealed class VEControlManager : IAsyncDisposable, INLInputOutput, INLInpu
                     if(old is null || old.Telemetry.Generation!=telemetry.Generation || telemetry.Sequence>old.Telemetry.Sequence)
                         Volatile.Write(ref _captureTelemetryVE,new(telemetry,TimeProvider.System.GetTimestamp()));
                 }
+                else if (response.Type == NLControlInputResponse.InputErrorType)
+                {
+                    string warning = string.IsNullOrWhiteSpace(response.Text)
+                        ? "Activa Control de NOVORA en Accesibilidad de Android."
+                        : response.Text;
+                    PublishVE(VEControlStates.Ready, warning, warning);
+                    continue;
+                }
                 PublishSnapshotVE();
             }
         }

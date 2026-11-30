@@ -416,7 +416,7 @@ internal sealed class LinuxExInCalibrationView : AvaloniaControl
     {
         dc.DrawEllipse(pressed ? p.Accent : p.SurfaceRaised,
             new Pen(pressed ? p.Accent : p.Border, Math.Max(1, 1.5 * s)), c, 11 * s, 11 * s);
-        DrawTextVE(dc, label, c.X, c.Y - 7 * s, 10 * s, p.Text, FontWeight.Bold, TextAlignment.Center);
+        DrawTextVE(dc, label, c.X, c.Y - 7 * s, 10 * s, pressed ? p.PrimaryText : p.Text, FontWeight.Bold, TextAlignment.Center);
     }
 
     private static void DrawSmallButtonVE(DrawingContext dc, Point c, bool pressed, PaletteVE p, double s)
@@ -428,7 +428,7 @@ internal sealed class LinuxExInCalibrationView : AvaloniaControl
     {
         dc.DrawEllipse(pressed ? p.Accent : p.SurfaceRaised,
             new Pen(pressed ? p.Accent : p.Border, Math.Max(1, s)), c, 10 * s, 10 * s);
-        DrawTextVE(dc, label, c.X, c.Y - 6 * s, 7 * s, p.Text, FontWeight.Bold, TextAlignment.Center);
+        DrawTextVE(dc, label, c.X, c.Y - 6 * s, 7 * s, pressed ? p.PrimaryText : p.Text, FontWeight.Bold, TextAlignment.Center);
     }
 
     private static void DrawTrackVE(DrawingContext dc, Rect r, double fraction, IBrush back, IBrush fill)
@@ -527,7 +527,7 @@ internal sealed class LinuxExInCalibrationView : AvaloniaControl
     private FontFamily FontFamily => (TopLevel.GetTopLevel(this) as Window)?.FontFamily ?? FontFamily.Default;
 
     private sealed record PaletteVE(IBrush Text, IBrush Muted, IBrush Border, IBrush Surface,
-        IBrush SurfaceRaised, IBrush Accent, IBrush AccentSoft, IBrush Warning)
+        IBrush SurfaceRaised, IBrush Accent, IBrush AccentSoft, IBrush Warning, IBrush PrimaryText)
     {
         internal static PaletteVE Create(AvaloniaControl owner, bool sony)
         {
@@ -535,22 +535,25 @@ internal sealed class LinuxExInCalibrationView : AvaloniaControl
                 owner.TryFindResource(key, owner.ActualThemeVariant, out object? value) && value is IBrush brush
                     ? brush
                     : new SolidColorBrush(fallback);
+            IBrush surface = Get("PanelBrush2", Color.FromRgb(20, 27, 38));
+            IBrush surfaceRaised = Get("InputBackgroundBrush", Color.FromRgb(25, 34, 47));
+            IBrush border = Get("BorderBrush", Color.FromRgb(53, 66, 84));
+            IBrush primaryText = Get("PrimaryTextBrush", Colors.White);
+            IBrush warning = Get("OrangeBrush", Color.FromRgb(245, 158, 11));
             if (!sony)
             {
                 IBrush originalAccent = Get("BlueBrush", Color.FromRgb(13, 142, 157));
                 return new(Get("TextBrush", Colors.White), Get("MutedBrush", Color.FromRgb(144, 157, 174)),
-                    Get("BorderBrush", Color.FromRgb(53, 66, 84)), Get("PanelBrush2", Color.FromRgb(20, 27, 38)),
-                    Get("PanelBrush", Color.FromRgb(25, 34, 47)), originalAccent,
+                    border, surface, surfaceRaised, originalAccent,
                     new SolidColorBrush(Color.FromArgb(72, 13, 142, 157)),
-                    Get("WarningBrush", Color.FromRgb(245, 158, 11)));
+                    warning, primaryText);
             }
 
-            IBrush accent = new SolidColorBrush(Color.FromRgb(52, 85, 250));
+            IBrush accent = Get("BlueBrush", Color.FromRgb(52, 85, 250));
             return new(Get("TextBrush", Colors.White), Get("MutedBrush", Color.FromRgb(144, 157, 174)),
-                new SolidColorBrush(Color.FromRgb(114, 126, 148)), new SolidColorBrush(Color.FromRgb(24, 33, 52)),
-                new SolidColorBrush(Color.FromRgb(42, 52, 71)), accent,
+                border, surface, surfaceRaised, accent,
                 new SolidColorBrush(Color.FromArgb(72, 52, 85, 250)),
-                Get("WarningBrush", Color.FromRgb(245, 158, 11)));
+                warning, primaryText);
         }
     }
 }

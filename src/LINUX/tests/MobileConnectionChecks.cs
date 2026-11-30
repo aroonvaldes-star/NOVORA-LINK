@@ -98,6 +98,11 @@ internal static class MobileConnectionChecks
             Assert(applied.Success && applied.Snapshot?.Bitrate == "120K" && applied.Snapshot.VideoSettings?.Resolution == "480" &&
                 applied.Snapshot.AudioOutput == "Disabled",
                 "A mobile profile must apply its fixed bitrate, size and muted audio: " + applied.Message);
+            string backToBalanced = JsonSerializer.Serialize(new ControlVideoChanges("Balanced", "120K", "480", "5", "Pc", "0"));
+            ControlReply restored = await Send("applyVideoSettings", backToBalanced, applied.Snapshot!.Revision);
+            Assert(restored.Success && restored.Snapshot?.Profile == "Balanced" &&
+                restored.Snapshot.Bitrate == "8M" && restored.Snapshot.VideoSettings?.Fps == "60",
+                "Switching from mobile back to a legacy profile must reset mobile-only bitrate/fps: " + restored.Message);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }

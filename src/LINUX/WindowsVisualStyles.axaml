@@ -49,13 +49,19 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
-  <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.72" /></Style>
+  <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.84" /></Style>
   <!-- Fluent's state brushes target this presenter; keep our Windows border visible. -->
-  <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter, Button:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
   <Style Selector="Button.nv-primary:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.nv-primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.nv-primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
@@ -77,15 +83,20 @@
   <Style Selector="Button.nv-nav">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Opacity" Value="0.72" />
+    <Setter Property="Opacity" Value="0.90" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="Margin" Value="0,3" />
   </Style>
   <Style Selector="Button.nv-nav.nv-selected">
-    <Setter Property="Background" Value="{DynamicResource InputSelectedBackgroundBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
+    <Setter Property="Background" Value="{DynamicResource PanelBrush2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.nv-nav.nv-selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
   <Style Selector="Button.nv-window">
     <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" />
@@ -101,10 +112,44 @@
     <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
     <Setter Property="CornerRadius" Value="8" />
   </Style>
+  <Style Selector="ComboBox:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource InputHoverBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InputHoverBorderBrush}" />
+  </Style>
+  <Style Selector="ComboBox:disabled">
+    <Setter Property="Opacity" Value="0.82" />
+  </Style>
+  <Style Selector="ComboBox:disabled /template/ ContentPresenter#ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource InputForegroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
+  </Style>
+  <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InputHoverBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource InputForegroundBrush}" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InputSelectedBackgroundBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
+  </Style>
   <Style Selector="TextBox">
     <Setter Property="Foreground" Value="{DynamicResource InputForegroundBrush}" />
     <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource InputForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource InputHoverBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InputHoverBorderBrush}" />
+  </Style>
+  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
+  </Style>
+  <Style Selector="TextBox /template/ TextBlock#PART_Watermark">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
   <Style Selector="CheckBox">
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -137,9 +182,22 @@
   </Style>
   <Style Selector="CheckBox:pointerover /template/ Border#SwitchTrack"><Setter Property="BorderBrush" Value="{DynamicResource InputHoverBorderBrush}" /></Style>
   <Style Selector="CheckBox:focus-visible /template/ Border#SwitchTrack"><Setter Property="BorderThickness" Value="2" /></Style>
-  <Style Selector="CheckBox:disabled"><Setter Property="Opacity" Value="0.55" /></Style>
+  <Style Selector="CheckBox:disabled"><Setter Property="Opacity" Value="0.80" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Style>
   <Style Selector="Expander">
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource PanelBrush2}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
   </Style>
 </Styles>

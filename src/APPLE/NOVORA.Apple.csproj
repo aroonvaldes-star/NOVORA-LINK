@@ -25,14 +25,11 @@
 
   <ItemGroup>
     <!-- Avalonia XAML and visual styles -->
-    <AvaloniaResource Include="../LINUX/WindowsVisualStyles.axaml" Link="WindowsVisualStyles.axaml" />
+    <AvaloniaXaml Include="../LINUX/WindowsVisualStyles.axaml" Link="WindowsVisualStyles.axaml" />
+    <Content Include="novora.icns" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LINUX/Assets/**/*" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <AvaloniaResource Include="../LINUX/Assets/Fonts/*.ttf" Link="Assets/Fonts/%(Filename)%(Extension)" />
     <Content Include="../LINUX/LinkRelay/tcp_ip-LICENSE.txt" Link="LinkRelay/tcp_ip-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(MacLinkRelayBinary)"
-             Link="Tools/LinkEngine/novora-linkengine-relay"
-             Condition="Exists('$(MacLinkRelayBinary)')"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 
     <!-- Link Cross-Platform Avalonia UI and Engines -->
     <Compile Include="../LINUX/App.cs" Link="App.cs" />
@@ -63,24 +60,42 @@
              Link="ExInEngine/Shared/%(Filename)%(Extension)" />
     <Compile Include="$(NovoraWindowsSource)/LinkEngine/Metrics/LESpeedTestServer.cs;$(NovoraWindowsSource)/LinkEngine/Metrics/LESessionMeasurements.cs;$(NovoraWindowsSource)/LinkEngine/Recovery/LERecoveryPolicy.cs"
              Link="LinkEngine/Shared/%(Filename)%(Extension)" />
-    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileStorage.cs"
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileStorage.cs;$(NovoraWindowsSource)/Control/NLAccelerationProfile.cs"
              Link="VisionEngine/Shared/%(Filename)%(Extension)" />
     <Compile Include="$(NovoraWindowsSource)/Streaming/NLStreamingService.cs"
              Link="Streaming/Shared/%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <Target Name="BuildAppleLinkRelay" BeforeTargets="PrepareForBuild"
+  <ItemGroup>
+    <_AppleLinkRelaySource Include="../LINUX/LinkRelay/Cargo.toml;../LINUX/LinkRelay/Cargo.lock;../LINUX/LinkRelay/src/**/*" />
+  </ItemGroup>
+
+  <Target Name="BuildAppleLinkRelay"
+          Inputs="@(_AppleLinkRelaySource)"
+          Outputs="$(MacLinkRelayBinary)"
           Condition="$([MSBuild]::IsOSPlatform('OSX'))">
     <PropertyGroup>
       <_CargoTargetFlag Condition="'$(RustTarget)' != ''">--target $(RustTarget)</_CargoTargetFlag>
     </PropertyGroup>
-    <Exec Command="cargo build --release --locked $(_CargoTargetFlag) --manifest-path &quot;$(MSBuildProjectDirectory)/../LINUX/LinkRelay/Cargo.toml&quot;"
-          Condition="!Exists('$(MacLinkRelayBinary)')" />
-    <MakeDir Directories="$(OutDir)Tools/LinkEngine" />
-    <Copy SourceFiles="$(MacLinkRelayBinary)"
-          DestinationFolder="$(OutDir)Tools/LinkEngine"
-          Condition="Exists('$(MacLinkRelayBinary)')" />
+    <Exec Command="cargo build --release --locked $(_CargoTargetFlag) --manifest-path &quot;$(MSBuildProjectDirectory)/../LINUX/LinkRelay/Cargo.toml&quot;" />
+  </Target>
+
+  <Target Name="RegisterAppleLinkRelayContent"
+          DependsOnTargets="BuildAppleLinkRelay"
+          BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems">
+    <ItemGroup Condition="Exists('$(MacLinkRelayBinary)')">
+      <ContentWithTargetPath Include="$(MacLinkRelayBinary)"
+                             TargetPath="Tools/LinkEngine/novora-linkengine-relay"
+                             CopyToOutputDirectory="PreserveNewest"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ChmodAppleLinkRelay" AfterTargets="Build;Publish"
+          Condition="$([MSBuild]::IsOSPlatform('OSX'))">
     <Exec Command="chmod 755 &quot;$(OutDir)Tools/LinkEngine/novora-linkengine-relay&quot;"
           Condition="Exists('$(OutDir)Tools/LinkEngine/novora-linkengine-relay')" />
+    <Exec Command="chmod 755 &quot;$(PublishDir)Tools/LinkEngine/novora-linkengine-relay&quot;"
+          Condition="'$(PublishDir)' != '' And Exists('$(PublishDir)Tools/LinkEngine/novora-linkengine-relay')" />
   </Target>
 </Project>

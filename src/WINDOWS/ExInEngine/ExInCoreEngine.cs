@@ -19,6 +19,7 @@ public sealed class ExInCoreEngine : IAsyncDisposable
     private bool _initialized;
     private volatile bool _enabled = true;
     private volatile bool _disposed;
+    private bool _recoveryExhausted;
     private CancellationTokenSource? _recovery;
     private Task _recoveryTask = Task.CompletedTask;
 
@@ -88,6 +89,7 @@ public sealed class ExInCoreEngine : IAsyncDisposable
         }
         
         if (!enabled) CancelRecovery();
+        else lock (_recoveryGate) { _recoveryExhausted = false; }
         await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -169,6 +171,7 @@ public sealed class ExInCoreEngine : IAsyncDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_enabled)
                 return new(false, Manager.ModeVE, 0, "ExInEngine está desactivado.", "Disabled");
+            lock (_recoveryGate) { _recoveryExhausted = false; }
             using var operation = EnabledOperation(cancellationToken, out long generation);
             if (!_initialized)
             {
@@ -204,7 +207,7 @@ public sealed class ExInCoreEngine : IAsyncDisposable
         catch (ObjectDisposedException) { return; }
         lock (_recoveryGate)
         {
-            if (_disposed || !_initialized || !_enabled || _recovery is not null)
+            if (_disposed || !_initialized || !_enabled || _recovery is not null || _recoveryExhausted)
             {
                 recovery.Dispose();
                 return;
@@ -220,6 +223,7 @@ public sealed class ExInCoreEngine : IAsyncDisposable
     private async Task RecoverAsync(CancellationTokenSource recovery, long enableGeneration)
     {
         await Task.Yield();
+        bool exhausted = false;
         try
         {
             const int MaxRetriesVE = 10; // Límite de reintentos antes de dejar el estado en Failed
@@ -262,6 +266,7 @@ public sealed class ExInCoreEngine : IAsyncDisposable
                 }
             }
             
+            exhausted = true;
             // ⭐ NUEVO: Log después de agotar reintentos
             _logger.LogError($"[ExIn Recovery] Abandonado después de {MaxRetriesVE} intentos fallidos");
         }
@@ -270,11 +275,13 @@ public sealed class ExInCoreEngine : IAsyncDisposable
         {
             lock (_recoveryGate)
             {
+                if (exhausted) _recoveryExhausted = true;
                 if (ReferenceEquals(_recovery, recovery)) _recovery = null;
                 recovery.Dispose();
             }
             // A worker may fail just as StartAsync returns while this recovery exists.
-            Manager_StatusChanged(this, Manager.StatusVE);
+            if (!exhausted)
+                Manager_StatusChanged(this, Manager.StatusVE);
         }
     }
 
