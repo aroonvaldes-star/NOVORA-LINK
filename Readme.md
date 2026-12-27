@@ -1,8 +1,12 @@
 # NOVORA-LINK 1.4
 
-**Portal oficial:** [novora-link.aroonvaldes.workers.dev](https://novora-link.aroonvaldes.workers.dev/) · **Repositorio Escritorio:** [aroonvaldes-star/NOVORA-LINK](https://github.com/aroonvaldes-star/NOVORA-LINK) · **Repositorio Android (LINK Control):** [aroonvaldes-star/LINK-CONTROL](https://github.com/aroonvaldes-star/LINK-CONTROL)
+**Portal oficial:** [novora-link.aroonvaldes.workers.dev](https://novora-link.aroonvaldes.workers.dev/) · **Repositorio:** [aroonvaldes-star/NOVORA-LINK](https://github.com/aroonvaldes-star/NOVORA-LINK) · **Wiki y Glosario (ES):** [Wiki de GitHub](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki) · **Relay Cloudflare:** [novora-relay.aroonvaldes.workers.dev](https://novora-relay.aroonvaldes.workers.dev/health)
 
-> **Estado de documentación:** Actualizado al **25 de diciembre de 2026** sobre la base del árbol `Dev_Local`, el cliente Linux en `src/LINUX` y el paquete Android `versionCode 139` / `versionName 1.4.139` (**Android 11 / API 30 o superior**).
+> **Estado de documentación:** Actualizado al **27 de diciembre de 2026** sobre el árbol `Dev_Local` (commit `0aed54dc` / rama `UNIVERSAL`), incluyendo el cliente Linux (`src/LINUX`), el núcleo Rust (`src/RUST`), el relay en Cloudflare Workers (`src/RELAY`), la Wiki en español y el paquete Android `versionCode 139` / `versionName 1.4.139` (**Android 11 / API 30 o superior**).
+
+![Grafo de Conocimiento NOVORA-LINK](graphify-out/novora-link-social-16x9.png)
+
+> **Arquitectura medida con Graphify (`0aed54dc`):** `11,063` nodos · `28,333` enlaces · `443` comunidades (`92%` AST) · Ver [Wiki en español](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki) · [Glosario A–Z](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki/Glosario) · [Grafo interactivo](graphify-out/novora-link-social-16x9.html) · [Versión 4:5 (móvil)](graphify-out/novora-link-social-4x5.png)
 
 ---
 
@@ -20,9 +24,11 @@ Cada resultado operativo depende del dispositivo físico, el transporte activo, 
 
 | Componente | Repositorio / Ruta | Versión declarada | Tecnología y estado actual |
 | :--- | :--- | :--- | :--- |
-| **Cliente Windows** | `aroonvaldes-star/NOVORA-LINK` (`NOVORA.sln`, `src/`) | `1.4.0` | Aplicación de escritorio en **WPF / WinForms** (.NET / C#) con instalador empaquetado mediante **Inno Setup** (`Installer/NOVORA.Installer.iss`). |
-| **Cliente Linux** | `aroonvaldes-star/NOVORA-LINK` (`src/LINUX`) | `1.4.0` | Aplicación **Avalonia UI** independiente con temas `Light`/`Dark`, video de inicio, control LAN/USB, VisionEngine por USB y LAN nativa con canales **TLS autenticados**, **FFmpeg** (aceleración `CUDA`/`VAAPI`/`QSV`/`Vulkan`/`AMF`), **SDL3**, **ExInEngine**, grabación e intercambio de archivos. |
-| **LINK Control (Android)** | `aroonvaldes-star/LINK-CONTROL` | `1.4.139` (`versionCode 139`, **Android 11 / API 30+**) | Aplicación nativa Android con flujo de bienvenida, selección USB/LAN, pantalla de control por motor, servicio VPN (`NLAndroidVpnService.cs`), gestión de almacenamiento (`NOVORA`), sección de permisos del teléfono en `CONFIG` y envío de archivos V2. |
+| **Cliente Windows** | `aroonvaldes-star/NOVORA-LINK` (rama `WINDOWS`, `src/WINDOWS`) | `1.4.0` | Aplicación de escritorio en **WPF / WinForms** (.NET / C#) con instalador empaquetado mediante **Inno Setup** (`Installer/NOVORA.Installer.iss`). |
+| **Cliente Linux** | `aroonvaldes-star/NOVORA-LINK` (rama `LINUX`, `src/LINUX`) | `1.4.0` | Aplicación **Avalonia UI** independiente con temas `Light`/`Dark`, video de inicio, control LAN/USB, VisionEngine por USB y LAN nativa con canales **TLS autenticados**, **FFmpeg** (aceleración `CUDA`/`VAAPI`/`QSV`/`Vulkan`/`AMF`), **SDL3**, **ExInEngine**, grabación e intercambio de archivos. |
+| **LINK Control (Android)** | `aroonvaldes-star/NOVORA-LINK` (rama `LINK-CONTROL`, `src/ANDROID`) | `1.4.139` (`versionCode 139`, **Android 11 / API 30+**) | Aplicación nativa Android con flujo de bienvenida, selección USB/LAN, pantalla de control por motor, servicio VPN (`NLAndroidVpnService.cs`), gestión de almacenamiento (`NOVORA`), sección de permisos del teléfono en `CONFIG` y envío de archivos V2. |
+| **Núcleo Rust y Relays** | `aroonvaldes-star/NOVORA-LINK` (rama `RUST`, `src/RUST`) | Fases 1–6 | Módulos en Rust (`ui`, `vision_engine`, `link_engine`, `control`, `files_v2`, `streaming`, `state`, `adb`, `platform`, `LinkRelay`, `NovoraRelay`). |
+| **Relay Remoto (Cloudflare)** | `src/RELAY` (`novora-relay`) | `1.0.0` | Worker de Cloudflare con **Durable Object (`RelayRoom`)** para túnel WebSocket binario (`/host`, `/peer`, `/health`) desplegado en [`novora-relay.aroonvaldes.workers.dev`](https://novora-relay.aroonvaldes.workers.dev/health). |
 
 > **Nota de verificación:** Los datos de código fuente aquí descritos no confirman por sí solos el rendimiento en dispositivos físicos sin pruebas reproducibles de extremo a extremo. Linux cuenta con paridad de motores (`LinkEngine`, `VisionEngine` y `ExInEngine`), aunque algunas opciones de sistema (Red experimental, QR y actualizaciones automáticas en Linux) siguen pendientes. En Windows existe una ruta compartida D3D11VA implementada en código (con transferencia NV12 a CPU y respaldo por software en FFmpeg), aún pendiente de verificación física y medición en GPUs Windows (NVIDIA, Intel, AMD) y en modo software.
 
@@ -125,6 +131,16 @@ La fiabilidad del sistema se evalúa de forma desagregada por motor y por ruta: 
 
 * **Auditoría estática local (10 de octubre de 2026):** identificó riesgos técnicos pendientes de cierre en el componente *relay* de LinkEngine (`scripts/Build-LinkEngine-Relay.ps1`), el saludo `DATA LAN` y la recepción de archivos mediante `VE LAN`, además de dejar pendiente la validación de rendimiento y fiabilidad de extremo a extremo en un teléfono físico. Por ello, las metas de baja latencia, estabilidad bajo carga y recuperación automática se mantienen como objetivos sujetos a pruebas reproducibles.
 * **Revisión de `Dev_Local` (4 de noviembre de 2026):** detectó discrepancias en las rutas de proyectos referenciadas por algunos *workflows* de `.github/workflows/` tras la reorganización de `src/` y que la carga del tema guardado (`Light`/`Dark`) aún no se aplica automáticamente al iniciar la aplicación. Consulta [el informe de revisión](docs/informes/2026-11-04-revision-dev-local.md) para revisar el alcance y los límites de dicha verificación.
+
+---
+
+---
+
+## Documentación, Wiki y Ramas
+
+* **Wiki oficial (en español):** [NOVORA-LINK Wiki](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki) — [Arquitectura](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki/Arquitectura) · [Windows](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki/Windows) · [Linux](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki/Linux) · [Android](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki/Android) · [Rust](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki/Rust) · [Cloudflare Relay](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki/Cloudflare-Relay) · [Glosario A–Z](https://github.com/aroonvaldes-star/NOVORA-LINK/wiki/Glosario).
+* **Copia en repositorio:** [`graphify-out/wiki-es/index.md`](graphify-out/wiki-es/index.md) (versión simple en español) y [`graphify-out/wiki/index.md`](graphify-out/wiki/index.md) (índice técnico de 453 artículos).
+* **Ramas activas:** `UNIVERSAL` (árbol completo por defecto), `WINDOWS`, `LINUX`, `LINK-CONTROL`, `RUST` y `APPLE`.
 
 ---
 
