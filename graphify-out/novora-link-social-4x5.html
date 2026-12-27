@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<title>NOVORA-LINK · Grafo de Conocimiento</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1280px; height: 1600px; overflow: hidden;
+    background: #05080F; color: #F1F5F9;
+    font-family: "Inter", "JetBrains Mono", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    position: relative;
+  }
+  svg { display: block; width: 1280px; height: 1600px; }
+  .hud-top {
+    position: absolute; top: 34px; left: 44px; right: 44px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none;
+  }
+  .brand h1 {
+    font-size: 36px; font-weight: 800; letter-spacing: 0.04em;
+    background: linear-gradient(90deg, #F8FAFC 0%, #38BDF8 55%, #A78BFA 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    line-height: 1.05;
+  }
+  .brand p {
+    margin-top: 8px; font-size: 14px; color: #94A3B8; letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .kpis { display: flex; gap: 12px; }
+  .kpi {
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.25);
+    backdrop-filter: blur(8px); border-radius: 12px; padding: 10px 16px;
+    display: flex; flex-direction: column; align-items: flex-end; min-width: 96px;
+  }
+  .kpi .val { font-size: 21px; font-weight: 800; color: #F8FAFC; line-height: 1.1; }
+  .kpi .lbl { font-size: 9.5px; color: #7DD3FC; letter-spacing: 0.14em; margin-top: 3px; font-weight: 700; }
+  .hud-bottom {
+    position: absolute; bottom: 28px; left: 44px; right: 44px;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    flex-wrap: wrap; pointer-events: none;
+    background: rgba(8, 13, 25, 0.68); border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 14px; padding: 12px 20px; backdrop-filter: blur(8px);
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .leg { font-size: 12px; color: #CBD5E1; display: inline-flex; align-items: center; gap: 6px; }
+  .leg i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .leg b { color: #F8FAFC; font-weight: 700; margin-left: 2px; }
+  .right-meta { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: #94A3B8; }
+  .br { background: rgba(30, 41, 59, 0.65); padding: 4px 9px; border-radius: 7px; color: #E2E8F0; font-weight: 600; }
+  .wm { color: #64748B; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; font-size: 10.5px; }
+  .node { cursor: pointer; transition: opacity 0.2s; }
+  .edge { transition: opacity 0.2s, stroke-width 0.2s; }
+  #tip {
+    position: fixed; display: none; pointer-events: none; z-index: 20;
+    background: rgba(15, 23, 42, 0.94); border: 1px solid #38BDF8;
+    border-radius: 9px; padding: 8px 12px; font-size: 12px; color: #F8FAFC;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+  }
+</style>
+</head>
+<body>
+  <svg id="scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1600" width="1280" height="1600">
+<defs>
+
+      <radialGradient id="bgGlow" cx="50%" cy="52%" r="62%">
+        <stop offset="0%" stop-color="#111C33" stop-opacity="1"/>
+        <stop offset="48%" stop-color="#0A1020" stop-opacity="1"/>
+        <stop offset="100%" stop-color="#05080F" stop-opacity="1"/>
+      </radialGradient>
+      <radialGradient id="centerGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24"/>
+        <stop offset="50%" stop-color="#8B5CF6" stop-opacity="0.08"/>
+        <stop offset="100%" stop-color="#05080F" stop-opacity="0"/>
+      </radialGradient>
+      <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="4.5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="nodeGlow" x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="7" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+        <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#1E293B" stroke-width="0.6" stroke-opacity="0.28"/>
+      </pattern>
+    
+<linearGradient id="eg_0" gradientUnits="userSpaceOnUse" x1="936.8" y1="802.1" x2="807.0" y2="546.4"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+<linearGradient id="eg_1" gradientUnits="userSpaceOnUse" x1="445.6" y1="567.5" x2="356.3" y2="704.2"><stop offset="0%" stop-color="#94A3B8"/><stop offset="100%" stop-color="#F472B6"/></linearGradient>
+<linearGradient id="eg_2" gradientUnits="userSpaceOnUse" x1="349.8" y1="855.1" x2="579.1" y2="501.4"><stop offset="0%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+<linearGradient id="eg_3" gradientUnits="userSpaceOnUse" x1="369.2" y1="670.1" x2="697.6" y2="500.7"><stop offset="0%" stop-color="#F472B6"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+<linearGradient id="eg_4" gradientUnits="userSpaceOnUse" x1="928.2" y1="863.4" x2="386.2" y2="637.9"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#F472B6"/></linearGradient>
+<linearGradient id="eg_5" gradientUnits="userSpaceOnUse" x1="858.4" y1="993.2" x2="936.8" y2="802.1"><stop offset="0%" stop-color="#A78BFA"/><stop offset="100%" stop-color="#34D399"/></linearGradient>
+<linearGradient id="eg_6" gradientUnits="userSpaceOnUse" x1="804.3" y1="1039.4" x2="550.2" y2="508.9"><stop offset="0%" stop-color="#A78BFA"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+</defs>
+<rect width="1280" height="1600" fill="url(#bgGlow)"/>
+<rect width="1280" height="1600" fill="url(#grid)"/>
+<circle cx="640.0" cy="792.0" r="341.5" fill="url(#centerGlow)"/>
+<circle cx="640.0" cy="792.0" r="106.9" fill="none" stroke="#64748B" stroke-width="0.9" stroke-opacity="0.14" stroke-dasharray="3 7"/>
+<circle cx="640.0" cy="792.0" r="201.9" fill="none" stroke="#64748B" stroke-width="0.9" stroke-opacity="0.1" stroke-dasharray="2 8"/>
+<circle cx="640.0" cy="792.0" r="297.0" fill="none" stroke="#64748B" stroke-width="0.9" stroke-opacity="0.16"/>
+<circle cx="640.0" cy="792.0" r="331.0" fill="none" stroke="#64748B" stroke-width="0.9" stroke-opacity="0.08" stroke-dasharray="2 10"/>
+<g id="halo" opacity="0.55">
+<circle cx="554.0" cy="527.2" r="2.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="782.0" cy="533.2" r="2.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="639.2" cy="479.9" r="2.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="847.0" cy="596.3" r="2.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="941.1" cy="810.0" r="2.5" fill="#34D399" opacity="0.32"/>
+<circle cx="586.8" cy="522.7" r="2.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="809.5" cy="555.1" r="2.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="675.8" cy="486.0" r="2.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="865.6" cy="624.7" r="2.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="934.5" cy="835.2" r="2.3" fill="#34D399" opacity="0.32"/>
+<circle cx="616.1" cy="478.4" r="2.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="833.7" cy="579.8" r="2.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="944.1" cy="794.0" r="2.3" fill="#34D399" opacity="0.32"/>
+<circle cx="899.4" cy="695.2" r="2.2" fill="#34D399" opacity="0.32"/>
+<circle cx="783.6" cy="1048.2" r="2.2" fill="#A78BFA" opacity="0.32"/>
+<circle cx="947.8" cy="751.0" r="2.2" fill="#34D399" opacity="0.32"/>
+<circle cx="854.6" cy="606.9" r="2.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="744.2" cy="510.5" r="2.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="903.0" cy="718.8" r="2.2" fill="#34D399" opacity="0.32"/>
+<circle cx="479.2" cy="1033.0" r="2.2" fill="#FB923C" opacity="0.32"/>
+<circle cx="826.8" cy="1035.1" r="2.2" fill="#A78BFA" opacity="0.32"/>
+<circle cx="434.3" cy="981.0" r="2.2" fill="#FB923C" opacity="0.32"/>
+<circle cx="775.1" cy="528.4" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="630.4" cy="479.2" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="460.3" cy="1014.3" r="2.1" fill="#FB923C" opacity="0.32"/>
+<circle cx="724.0" cy="501.3" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="579.0" cy="523.4" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="803.3" cy="549.6" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="947.5" cy="761.3" r="2.1" fill="#34D399" opacity="0.32"/>
+<circle cx="888.8" cy="924.5" r="2.1" fill="#34D399" opacity="0.32"/>
+<circle cx="756.3" cy="517.0" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="611.8" cy="522.0" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="910.7" cy="890.9" r="2.1" fill="#34D399" opacity="0.32"/>
+<circle cx="945.0" cy="787.9" r="2.1" fill="#34D399" opacity="0.32"/>
+<circle cx="558.7" cy="526.3" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="928.1" cy="853.8" r="2.1" fill="#34D399" opacity="0.32"/>
+<circle cx="644.6" cy="480.6" r="2.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="897.7" cy="912.1" r="2.1" fill="#34D399" opacity="0.32"/>
+<circle cx="736.6" cy="506.8" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="591.6" cy="522.4" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="813.2" cy="558.5" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="681.1" cy="487.2" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="418.4" cy="620.3" r="2.0" fill="#F472B6" opacity="0.32"/>
+<circle cx="933.4" cy="838.8" r="2.0" fill="#34D399" opacity="0.32"/>
+<circle cx="630.0" cy="1105.8" r="2.0" fill="#FB923C" opacity="0.32"/>
+<circle cx="837.0" cy="583.6" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="716.0" cy="498.1" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="900.1" cy="698.6" r="2.0" fill="#34D399" opacity="0.32"/>
+<circle cx="924.5" cy="862.9" r="2.0" fill="#34D399" opacity="0.32"/>
+<circle cx="658.7" cy="482.6" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="892.2" cy="919.8" r="2.0" fill="#34D399" opacity="0.32"/>
+<circle cx="748.9" cy="512.9" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="604.1" cy="522.0" r="2.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="768.3" cy="1051.2" r="2.0" fill="#A78BFA" opacity="0.32"/>
+<circle cx="458.7" cy="545.5" r="2.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="877.0" cy="938.9" r="1.9" fill="#34D399" opacity="0.32"/>
+<circle cx="779.4" cy="531.3" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="635.9" cy="479.6" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="457.7" cy="1011.4" r="1.9" fill="#FB923C" opacity="0.32"/>
+<circle cx="728.8" cy="503.3" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="901.6" cy="707.7" r="1.9" fill="#34D399" opacity="0.32"/>
+<circle cx="807.1" cy="553.0" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="672.6" cy="485.3" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="416.3" cy="621.6" r="1.9" fill="#F472B6" opacity="0.32"/>
+<circle cx="798.2" cy="1044.6" r="1.9" fill="#A78BFA" opacity="0.32"/>
+<circle cx="612.7" cy="478.3" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="831.7" cy="577.5" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="707.9" cy="495.2" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="899.0" cy="693.0" r="1.9" fill="#34D399" opacity="0.32"/>
+<circle cx="790.3" cy="539.2" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="650.0" cy="481.3" r="1.9" fill="#38BDF8" opacity="0.32"/>
+<circle cx="852.8" cy="604.4" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="741.3" cy="509.1" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="652.6" cy="1065.0" r="1.8" fill="#FB923C" opacity="0.32"/>
+<circle cx="816.9" cy="562.0" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="581.1" cy="1093.2" r="1.8" fill="#FB923C" opacity="0.32"/>
+<circle cx="419.7" cy="619.6" r="1.8" fill="#F472B6" opacity="0.32"/>
+<circle cx="793.1" cy="1046.0" r="1.8" fill="#A78BFA" opacity="0.32"/>
+<circle cx="947.5" cy="731.9" r="1.8" fill="#34D399" opacity="0.32"/>
+<circle cx="495.5" cy="545.0" r="1.8" fill="#94A3B8" opacity="0.32"/>
+<circle cx="942.8" cy="801.6" r="1.8" fill="#34D399" opacity="0.32"/>
+<circle cx="900.7" cy="702.1" r="1.8" fill="#34D399" opacity="0.32"/>
+<circle cx="779.7" cy="1049.1" r="1.8" fill="#A78BFA" opacity="0.32"/>
+<circle cx="836.1" cy="1031.3" r="1.8" fill="#A78BFA" opacity="0.32"/>
+<circle cx="860.0" cy="615.2" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="471.9" cy="544.7" r="1.8" fill="#94A3B8" opacity="0.32"/>
+<circle cx="903.6" cy="725.7" r="1.8" fill="#34D399" opacity="0.32"/>
+<circle cx="911.8" cy="889.0" r="1.8" fill="#34D399" opacity="0.32"/>
+<circle cx="699.7" cy="492.5" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="845.5" cy="979.5" r="1.8" fill="#A78BFA" opacity="0.32"/>
+<circle cx="928.9" cy="851.6" r="1.8" fill="#34D399" opacity="0.32"/>
+<circle cx="641.3" cy="480.2" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="848.2" cy="597.9" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="545.4" cy="1078.2" r="1.8" fill="#FB923C" opacity="0.32"/>
+<circle cx="463.6" cy="582.0" r="1.8" fill="#94A3B8" opacity="0.32"/>
+<circle cx="810.9" cy="556.4" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="677.8" cy="486.5" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="739.9" cy="1054.3" r="1.8" fill="#A78BFA" opacity="0.32"/>
+<circle cx="765.3" cy="522.2" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="618.2" cy="478.5" r="1.8" fill="#38BDF8" opacity="0.32"/>
+<circle cx="357.7" cy="844.0" r="1.8" fill="#2DD4BF" opacity="0.32"/>
+<circle cx="561.0" cy="1085.5" r="1.8" fill="#FB923C" opacity="0.32"/>
+<circle cx="459.3" cy="582.5" r="1.8" fill="#94A3B8" opacity="0.32"/>
+<circle cx="482.1" cy="544.6" r="1.7" fill="#94A3B8" opacity="0.32"/>
+<circle cx="655.4" cy="482.1" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="855.6" cy="608.5" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="938.5" cy="821.2" r="1.7" fill="#34D399" opacity="0.32"/>
+<circle cx="601.1" cy="522.0" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="820.5" cy="565.6" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="691.4" cy="490.0" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="872.6" cy="637.6" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="791.1" cy="1046.5" r="1.7" fill="#A78BFA" opacity="0.32"/>
+<circle cx="621.7" cy="1104.2" r="1.7" fill="#FB923C" opacity="0.32"/>
+<circle cx="843.3" cy="591.4" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="812.7" cy="1040.2" r="1.7" fill="#A78BFA" opacity="0.32"/>
+<circle cx="901.3" cy="705.5" r="1.7" fill="#34D399" opacity="0.32"/>
+<circle cx="490.6" cy="1042.9" r="1.7" fill="#FB923C" opacity="0.32"/>
+<circle cx="453.4" cy="546.0" r="1.7" fill="#94A3B8" opacity="0.32"/>
+<circle cx="862.5" cy="619.4" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="935.9" cy="830.7" r="1.7" fill="#34D399" opacity="0.32"/>
+<circle cx="613.6" cy="522.1" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="492.1" cy="544.8" r="1.7" fill="#94A3B8" opacity="0.32"/>
+<circle cx="944.8" cy="789.3" r="1.7" fill="#34D399" opacity="0.32"/>
+<circle cx="560.6" cy="526.0" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="927.6" cy="855.1" r="1.7" fill="#34D399" opacity="0.32"/>
+<circle cx="448.7" cy="546.5" r="1.7" fill="#94A3B8" opacity="0.32"/>
+<circle cx="896.9" cy="913.3" r="1.7" fill="#34D399" opacity="0.32"/>
+<circle cx="807.6" cy="1041.8" r="1.7" fill="#A78BFA" opacity="0.32"/>
+<circle cx="832.5" cy="986.6" r="1.7" fill="#A78BFA" opacity="0.32"/>
+<circle cx="772.6" cy="1050.4" r="1.7" fill="#A78BFA" opacity="0.32"/>
+<circle cx="683.1" cy="487.7" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="506.4" cy="545.8" r="1.7" fill="#94A3B8" opacity="0.32"/>
+<circle cx="794.3" cy="1045.7" r="1.7" fill="#A78BFA" opacity="0.32"/>
+<circle cx="623.7" cy="478.7" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="838.2" cy="585.1" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="717.9" cy="498.8" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="573.1" cy="524.1" r="1.7" fill="#38BDF8" opacity="0.32"/>
+<circle cx="923.9" cy="864.2" r="1.7" fill="#34D399" opacity="0.32"/>
+<circle cx="947.7" cy="756.5" r="1.7" fill="#34D399" opacity="0.32"/>
+<circle cx="502.0" cy="545.5" r="1.7" fill="#94A3B8" opacity="0.32"/>
+<circle cx="750.7" cy="513.9" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="605.9" cy="522.0" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="824.0" cy="569.2" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="945.6" cy="783.1" r="1.6" fill="#34D399" opacity="0.32"/>
+<circle cx="874.7" cy="642.0" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="478.6" cy="544.6" r="1.6" fill="#94A3B8" opacity="0.32"/>
+<circle cx="947.8" cy="739.8" r="1.6" fill="#34D399" opacity="0.32"/>
+<circle cx="846.3" cy="595.4" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="730.7" cy="504.1" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="585.7" cy="522.8" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="808.6" cy="554.3" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="589.9" cy="1096.1" r="1.6" fill="#FB923C" opacity="0.32"/>
+<circle cx="504.7" cy="545.7" r="1.6" fill="#94A3B8" opacity="0.32"/>
+<circle cx="474.0" cy="544.7" r="1.6" fill="#94A3B8" opacity="0.32"/>
+<circle cx="614.8" cy="478.4" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="832.9" cy="578.9" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="709.8" cy="495.9" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="899.3" cy="694.3" r="1.6" fill="#34D399" opacity="0.32"/>
+<circle cx="379.1" cy="927.3" r="1.6" fill="#FACC15" opacity="0.32"/>
+<circle cx="652.1" cy="481.6" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="749.2" cy="1053.6" r="1.6" fill="#A78BFA" opacity="0.32"/>
+<circle cx="939.1" cy="818.9" r="1.6" fill="#34D399" opacity="0.32"/>
+<circle cx="598.2" cy="522.1" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="818.3" cy="563.4" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="946.3" cy="776.9" r="1.6" fill="#34D399" opacity="0.32"/>
+<circle cx="434.8" cy="981.8" r="1.6" fill="#FB923C" opacity="0.32"/>
+<circle cx="931.8" cy="843.8" r="1.6" fill="#34D399" opacity="0.32"/>
+<circle cx="445.1" cy="546.9" r="1.6" fill="#94A3B8" opacity="0.32"/>
+<circle cx="841.4" cy="589.0" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="722.8" cy="500.8" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="577.9" cy="523.5" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="484.2" cy="544.6" r="1.6" fill="#94A3B8" opacity="0.32"/>
+<circle cx="452.7" cy="546.0" r="1.6" fill="#94A3B8" opacity="0.32"/>
+<circle cx="860.9" cy="616.8" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="755.3" cy="516.4" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="826.4" cy="989.5" r="1.6" fill="#A78BFA" opacity="0.32"/>
+<circle cx="827.5" cy="572.9" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="945.1" cy="787.0" r="1.6" fill="#34D399" opacity="0.32"/>
+<circle cx="557.6" cy="526.5" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="785.2" cy="535.5" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="643.4" cy="480.4" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="849.3" cy="599.4" r="1.6" fill="#38BDF8" opacity="0.32"/>
+<circle cx="940.5" cy="812.9" r="1.6" fill="#34D399" opacity="0.32"/>
+<circle cx="464.0" cy="582.0" r="1.6" fill="#94A3B8" opacity="0.32"/>
+<circle cx="773.8" cy="1050.2" r="1.5" fill="#A78BFA" opacity="0.32"/>
+<circle cx="830.4" cy="1033.7" r="1.5" fill="#A78BFA" opacity="0.32"/>
+<circle cx="883.5" cy="931.2" r="1.5" fill="#34D399" opacity="0.32"/>
+<circle cx="933.7" cy="838.0" r="1.5" fill="#34D399" opacity="0.32"/>
+<circle cx="620.3" cy="478.6" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="836.2" cy="582.7" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="559.6" cy="1084.8" r="1.5" fill="#FB923C" opacity="0.32"/>
+<circle cx="840.5" cy="982.3" r="1.5" fill="#A78BFA" opacity="0.32"/>
+<circle cx="924.8" cy="862.1" r="1.5" fill="#34D399" opacity="0.32"/>
+<circle cx="657.4" cy="482.4" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="856.7" cy="610.1" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="747.8" cy="512.4" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="383.5" cy="700.0" r="1.5" fill="#F472B6" opacity="0.32"/>
+<circle cx="821.9" cy="567.0" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="693.4" cy="490.6" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="877.5" cy="938.3" r="1.5" fill="#34D399" opacity="0.32"/>
+<circle cx="790.4" cy="1046.7" r="1.5" fill="#A78BFA" opacity="0.32"/>
+<circle cx="634.6" cy="479.5" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="844.4" cy="592.9" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="727.7" cy="502.8" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="462.3" cy="582.1" r="1.5" fill="#94A3B8" opacity="0.32"/>
+<circle cx="806.2" cy="552.2" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="671.3" cy="485.0" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="863.5" cy="621.0" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="759.8" cy="518.9" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="615.4" cy="522.1" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="830.9" cy="576.6" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="944.6" cy="790.8" r="1.5" fill="#34D399" opacity="0.32"/>
+<circle cx="562.4" cy="525.7" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="789.4" cy="538.5" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="947.9" cy="747.7" r="1.5" fill="#34D399" opacity="0.32"/>
+<circle cx="410.4" cy="625.1" r="1.5" fill="#F472B6" opacity="0.32"/>
+<circle cx="740.2" cy="508.6" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="375.4" cy="861.0" r="1.5" fill="#2DD4BF" opacity="0.32"/>
+<circle cx="816.0" cy="561.2" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="685.0" cy="488.3" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="869.8" cy="632.2" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="932.5" cy="841.6" r="1.5" fill="#34D399" opacity="0.32"/>
+<circle cx="444.5" cy="547.0" r="1.5" fill="#94A3B8" opacity="0.32"/>
+<circle cx="839.4" cy="586.6" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="719.8" cy="499.6" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="377.7" cy="706.5" r="1.5" fill="#F472B6" opacity="0.32"/>
+<circle cx="799.9" cy="546.8" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="662.8" cy="483.3" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="859.3" cy="614.2" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="752.4" cy="514.8" r="1.5" fill="#38BDF8" opacity="0.32"/>
+<circle cx="607.7" cy="522.0" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="825.4" cy="570.6" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="698.5" cy="492.1" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="373.6" cy="711.4" r="1.4" fill="#F472B6" opacity="0.32"/>
+<circle cx="782.6" cy="533.6" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="640.0" cy="480.0" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="847.5" cy="596.9" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="732.5" cy="505.0" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="834.5" cy="985.5" r="1.4" fill="#A78BFA" opacity="0.32"/>
+<circle cx="810.0" cy="555.6" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="676.6" cy="486.2" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="866.0" cy="625.3" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="764.3" cy="521.6" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="616.9" cy="478.4" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="834.2" cy="580.4" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="818.3" cy="1038.3" r="1.4" fill="#A78BFA" opacity="0.32"/>
+<circle cx="567.2" cy="524.9" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="793.5" cy="541.6" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="839.7" cy="1029.7" r="1.4" fill="#A78BFA" opacity="0.32"/>
+<circle cx="855.0" cy="607.5" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="744.9" cy="510.9" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="600.0" cy="522.1" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="489.1" cy="544.7" r="1.4" fill="#94A3B8" opacity="0.32"/>
+<circle cx="826.5" cy="1035.2" r="1.4" fill="#A78BFA" opacity="0.32"/>
+<circle cx="507.8" cy="546.0" r="1.4" fill="#94A3B8" opacity="0.32"/>
+<circle cx="775.8" cy="528.9" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="847.8" cy="1025.9" r="1.4" fill="#A78BFA" opacity="0.32"/>
+<circle cx="842.6" cy="590.5" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="724.7" cy="501.6" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="579.7" cy="523.4" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="803.8" cy="550.1" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="947.5" cy="761.9" r="1.4" fill="#34D399" opacity="0.32"/>
+<circle cx="861.9" cy="618.4" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="376.5" cy="932.4" r="1.4" fill="#FACC15" opacity="0.32"/>
+<circle cx="468.6" cy="581.6" r="1.4" fill="#94A3B8" opacity="0.32"/>
+<circle cx="828.8" cy="574.3" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="703.6" cy="493.7" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="559.4" cy="526.2" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="927.9" cy="854.3" r="1.4" fill="#34D399" opacity="0.32"/>
+<circle cx="842.8" cy="1028.3" r="1.4" fill="#A78BFA" opacity="0.32"/>
+<circle cx="850.4" cy="600.9" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="737.3" cy="507.2" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="464.4" cy="581.9" r="1.4" fill="#94A3B8" opacity="0.32"/>
+<circle cx="813.7" cy="559.0" r="1.4" fill="#38BDF8" opacity="0.32"/>
+<circle cx="681.8" cy="487.4" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="868.4" cy="629.6" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="933.2" cy="839.3" r="1.3" fill="#34D399" opacity="0.32"/>
+<circle cx="947.3" cy="728.5" r="1.3" fill="#34D399" opacity="0.32"/>
+<circle cx="905.7" cy="899.6" r="1.3" fill="#34D399" opacity="0.32"/>
+<circle cx="463.5" cy="545.1" r="1.3" fill="#94A3B8" opacity="0.32"/>
+<circle cx="460.1" cy="582.4" r="1.3" fill="#94A3B8" opacity="0.32"/>
+<circle cx="797.5" cy="544.8" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="659.5" cy="482.7" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="857.7" cy="611.7" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="803.0" cy="1043.2" r="1.3" fill="#A78BFA" opacity="0.32"/>
+<circle cx="604.8" cy="522.0" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="823.2" cy="568.4" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="695.4" cy="491.1" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="874.2" cy="640.9" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="478.3" cy="544.6" r="1.3" fill="#94A3B8" opacity="0.32"/>
+<circle cx="636.7" cy="479.7" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="845.6" cy="594.4" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="729.5" cy="503.6" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="379.6" cy="704.2" r="1.3" fill="#F472B6" opacity="0.32"/>
+<circle cx="807.7" cy="553.5" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="832.7" cy="1032.7" r="1.3" fill="#A78BFA" opacity="0.32"/>
+<circle cx="741.5" cy="1054.2" r="1.3" fill="#A78BFA" opacity="0.32"/>
+<circle cx="761.5" cy="519.9" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="946.9" cy="722.0" r="1.3" fill="#34D399" opacity="0.32"/>
+<circle cx="832.2" cy="578.0" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="708.6" cy="495.4" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="564.2" cy="525.4" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="790.9" cy="539.7" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="947.8" cy="749.2" r="1.3" fill="#34D399" opacity="0.32"/>
+<circle cx="853.2" cy="605.0" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="742.0" cy="509.4" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="597.1" cy="522.2" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="817.4" cy="562.6" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="687.0" cy="488.8" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="870.7" cy="633.9" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="932.1" cy="842.9" r="1.3" fill="#34D399" opacity="0.32"/>
+<circle cx="627.9" cy="479.0" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="840.6" cy="588.1" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="721.6" cy="500.3" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="576.8" cy="523.7" r="1.3" fill="#38BDF8" opacity="0.32"/>
+<circle cx="801.4" cy="548.1" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="947.6" cy="759.5" r="1.2" fill="#34D399" opacity="0.32"/>
+<circle cx="502.8" cy="545.5" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="754.2" cy="515.8" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="609.5" cy="522.0" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="826.7" cy="572.0" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="700.5" cy="492.7" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="556.5" cy="526.7" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="784.3" cy="534.7" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="642.1" cy="480.3" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="498.4" cy="545.2" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="345.7" cy="856.7" r="1.2" fill="#2DD4BF" opacity="0.32"/>
+<circle cx="833.9" cy="985.8" r="1.2" fill="#A78BFA" opacity="0.32"/>
+<circle cx="811.4" cy="556.9" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="678.6" cy="486.7" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="417.8" cy="620.7" r="1.2" fill="#F472B6" opacity="0.32"/>
+<circle cx="474.9" cy="544.7" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="443.1" cy="547.2" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="493.9" cy="544.9" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="462.8" cy="545.2" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="459.4" cy="582.4" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="482.2" cy="544.6" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="603.8" cy="1100.1" r="1.2" fill="#FB923C" opacity="0.32"/>
+<circle cx="856.0" cy="609.1" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="470.3" cy="544.8" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="466.4" cy="581.8" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="489.5" cy="544.7" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="458.2" cy="545.5" r="1.2" fill="#94A3B8" opacity="0.32"/>
+<circle cx="872.9" cy="638.2" r="1.2" fill="#38BDF8" opacity="0.32"/>
+<circle cx="777.4" cy="530.0" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="633.3" cy="479.4" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="496.7" cy="545.1" r="1.1" fill="#94A3B8" opacity="0.32"/>
+<circle cx="726.5" cy="502.4" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="462.1" cy="582.2" r="1.1" fill="#94A3B8" opacity="0.32"/>
+<circle cx="805.3" cy="551.4" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="947.4" cy="763.4" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="887.6" cy="926.0" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="935.7" cy="831.3" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="903.9" cy="729.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="909.8" cy="892.6" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="944.7" cy="789.9" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="898.7" cy="691.4" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="927.4" cy="855.6" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="947.9" cy="746.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="896.6" cy="913.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="939.8" cy="815.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="902.6" cy="715.1" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="917.1" cy="878.9" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="946.6" cy="773.6" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="881.8" cy="933.3" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="932.8" cy="840.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="947.4" cy="730.0" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="904.9" cy="900.8" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="943.1" cy="799.8" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="900.4" cy="700.4" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="923.7" cy="864.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="947.7" cy="757.0" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="891.1" cy="921.4" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="937.4" cy="825.4" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="903.5" cy="724.1" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="912.7" cy="887.4" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="945.6" cy="783.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="875.7" cy="940.3" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="929.5" cy="850.0" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="947.8" cy="740.3" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="899.8" cy="908.8" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="941.2" cy="809.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="901.8" cy="709.5" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="919.7" cy="873.5" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="947.1" cy="767.3" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="885.4" cy="928.8" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="934.6" cy="834.9" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="947.0" cy="723.6" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="908.0" cy="895.8" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="944.2" cy="793.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="899.4" cy="694.9" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="926.0" cy="859.1" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="947.8" cy="750.7" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="894.5" cy="916.6" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="938.9" cy="819.4" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="902.9" cy="718.5" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="915.4" cy="882.2" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="946.3" cy="777.4" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="879.5" cy="936.0" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="931.6" cy="844.3" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="947.6" cy="733.9" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="903.0" cy="903.9" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="942.4" cy="803.6" r="1.1" fill="#34D399" opacity="0.32"/>
+<circle cx="578.6" cy="523.5" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="802.9" cy="549.3" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="666.8" cy="484.1" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="861.3" cy="617.4" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="755.9" cy="516.7" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="611.4" cy="522.0" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="828.0" cy="573.4" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="702.4" cy="493.3" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="558.3" cy="526.4" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="785.8" cy="535.9" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="644.2" cy="480.5" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="849.7" cy="600.0" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="736.2" cy="506.6" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="591.1" cy="522.4" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="812.9" cy="558.2" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="680.6" cy="487.1" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="867.8" cy="628.6" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="475.3" cy="544.7" r="1.1" fill="#94A3B8" opacity="0.32"/>
+<circle cx="443.5" cy="547.1" r="1.1" fill="#94A3B8" opacity="0.32"/>
+<circle cx="836.7" cy="583.3" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="559.1" cy="1084.6" r="1.1" fill="#FB923C" opacity="0.32"/>
+<circle cx="570.8" cy="524.4" r="1.1" fill="#38BDF8" opacity="0.32"/>
+<circle cx="482.6" cy="544.6" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="451.1" cy="546.2" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="501.5" cy="545.4" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="470.7" cy="544.8" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="466.8" cy="581.7" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="489.9" cy="544.8" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="458.6" cy="545.5" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="508.6" cy="546.1" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="478.1" cy="544.6" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="446.4" cy="546.7" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="497.1" cy="545.1" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="466.1" cy="545.0" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="462.5" cy="582.1" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="485.4" cy="544.6" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="454.0" cy="545.9" r="1.0" fill="#94A3B8" opacity="0.32"/>
+<circle cx="886.8" cy="927.0" r="1.0" fill="#34D399" opacity="0.32"/>
+<circle cx="760.5" cy="519.3" r="1.0" fill="#38BDF8" opacity="0.32"/>
+<circle cx="637.2" cy="1106.9" r="1.0" fill="#FB923C" opacity="0.32"/>
+</g>
+<g id="edges">
+<path class="edge intra" data-a="RUST|state" data-b="RUST|streaming" data-w="8" d="M 597.8 1085.9 C 624.0 903.7, 581.7 888.6, 486.7 1046.3" fill="none" stroke="#FB923C" stroke-width="1.52" stroke-opacity="0.24" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|LinkEngine" data-b="WIN|Model" data-w="8" d="M 608.5 496.7 C 628.0 679.8, 683.6 687.9, 754.6 518.1" fill="none" stroke="#38BDF8" stroke-width="1.52" stroke-opacity="0.24" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Network" data-b="WIN|VisionEngine" data-w="8" d="M 781.5 530.9 C 693.8 692.8, 605.9 684.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="1.52" stroke-opacity="0.24" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|Control" data-b="LNX|LinkEngine" data-w="9" d="M 925.5 710.3 C 748.5 760.9, 735.9 851.5, 892.3 948.7" fill="none" stroke="#34D399" stroke-width="1.57" stroke-opacity="0.24" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|link_engine" data-b="RUST|state" data-w="9" d="M 512.9 1060.4 C 591.7 894.0, 624.0 903.7, 597.8 1085.9" fill="none" stroke="#FB923C" stroke-width="1.57" stroke-opacity="0.24" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|NVIDIA" data-b="WIN|VisionEngine" data-w="9" d="M 872.4 607.1 C 728.3 721.7, 605.9 684.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="1.57" stroke-opacity="0.24" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Contracts" data-b="WIN|Integration" data-w="9" d="M 889.8 631.4 C 734.9 731.0, 712.5 705.5, 830.8 564.4" fill="none" stroke="#38BDF8" stroke-width="1.57" stroke-opacity="0.24" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Contracts" data-b="WIN|VisionEngine" data-w="9" d="M 889.8 631.4 C 734.9 731.0, 605.9 684.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="1.57" stroke-opacity="0.24" stroke-linecap="round"/>
+<path class="edge intra" data-a="AND|AndroidService" data-b="AND|AndroidStorage" data-w="10" d="M 804.3 1039.4 C 702.4 886.0, 690.7 892.8, 773.4 1057.3" fill="none" stroke="#A78BFA" stroke-width="1.61" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge intra" data-a="AND|AndroidUI" data-b="AND|AndroidVideo" data-w="10" d="M 858.4 993.2 C 723.0 868.4, 713.2 877.8, 832.8 1017.9" fill="none" stroke="#A78BFA" stroke-width="1.61" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|adb" data-b="RUST|state" data-w="10" d="M 439.2 1010.8 C 563.7 875.2, 624.0 903.7, 597.8 1085.9" fill="none" stroke="#FB923C" stroke-width="1.61" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|control" data-b="RUST|link_engine" data-w="11" d="M 568.7 1080.3 C 612.9 901.5, 591.7 894.0, 512.9 1060.4" fill="none" stroke="#FB923C" stroke-width="1.66" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|control" data-b="RUST|platform" data-w="11" d="M 568.7 1080.3 C 612.9 901.5, 555.8 867.1, 418.4 989.7" fill="none" stroke="#FB923C" stroke-width="1.66" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|control" data-b="RUST|vision_engine" data-w="12" d="M 568.7 1080.3 C 612.9 901.5, 635.2 904.7, 627.4 1088.7" fill="none" stroke="#FB923C" stroke-width="1.70" stroke-opacity="0.26" stroke-linecap="round"/>
+<path class="edge intra" data-a="AND|AndroidStorage" data-b="AND|AndroidUI" data-w="13" d="M 773.4 1057.3 C 690.7 892.8, 723.0 868.4, 858.4 993.2" fill="none" stroke="#A78BFA" stroke-width="1.74" stroke-opacity="0.26" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|UI / Main" data-b="LNX|VisionEngine" data-w="13" d="M 936.8 802.1 C 752.8 795.9, 744.7 749.8, 915.4 681.0" fill="none" stroke="#34D399" stroke-width="1.74" stroke-opacity="0.26" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|other" data-b="RUST|state" data-w="13" d="M 686.5 1085.3 C 657.7 903.5, 624.0 903.7, 597.8 1085.9" fill="none" stroke="#FB923C" stroke-width="1.74" stroke-opacity="0.26" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Network" data-b="WIN|UI" data-w="15" d="M 781.5 530.9 C 693.8 692.8, 616.8 681.6, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="1.81" stroke-opacity="0.27" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|LinkEngine" data-b="WIN|Service" data-w="15" d="M 608.5 496.7 C 628.0 679.8, 661.9 681.3, 697.6 500.7" fill="none" stroke="#38BDF8" stroke-width="1.81" stroke-opacity="0.27" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Control" data-b="WIN|LinkEngine" data-w="16" d="M 638.3 495.0 C 639.4 679.2, 628.0 679.8, 608.5 496.7" fill="none" stroke="#38BDF8" stroke-width="1.84" stroke-opacity="0.28" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Other" data-b="WIN|UI" data-w="16" d="M 807.0 546.4 C 703.5 698.7, 616.8 681.6, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="1.84" stroke-opacity="0.28" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|control" data-b="RUST|state" data-w="21" d="M 568.7 1080.3 C 612.9 901.5, 624.0 903.7, 597.8 1085.9" fill="none" stroke="#FB923C" stroke-width="2.00" stroke-opacity="0.30" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Other" data-b="WIN|Service" data-w="21" d="M 807.0 546.4 C 703.5 698.7, 661.9 681.3, 697.6 500.7" fill="none" stroke="#38BDF8" stroke-width="2.00" stroke-opacity="0.30" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|ExIn" data-b="LNX|Vision" data-w="22" d="M 919.2 893.0 C 746.1 830.4, 741.5 841.2, 907.2 921.5" fill="none" stroke="#34D399" stroke-width="2.03" stroke-opacity="0.30" stroke-linecap="round"/>
+<path class="edge intra" data-a="AND|AndroidService" data-b="AND|AndroidUI" data-w="24" d="M 804.3 1039.4 C 702.4 886.0, 723.0 868.4, 858.4 993.2" fill="none" stroke="#A78BFA" stroke-width="2.09" stroke-opacity="0.31" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|Vision" data-b="LNX|VisionEngine" data-w="24" d="M 907.2 921.5 C 741.5 841.2, 744.7 749.8, 915.4 681.0" fill="none" stroke="#34D399" stroke-width="2.09" stroke-opacity="0.31" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Service" data-b="WIN|VisionEngine" data-w="24" d="M 697.6 500.7 C 661.9 681.3, 605.9 684.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="2.09" stroke-opacity="0.31" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|ExIn" data-b="LNX|ExInEngine" data-w="25" d="M 919.2 893.0 C 746.1 830.4, 752.6 784.1, 936.2 771.2" fill="none" stroke="#34D399" stroke-width="2.12" stroke-opacity="0.31" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Model" data-b="WIN|Service" data-w="28" d="M 754.6 518.1 C 683.6 687.9, 661.9 681.3, 697.6 500.7" fill="none" stroke="#38BDF8" stroke-width="2.20" stroke-opacity="0.32" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|Control" data-b="LNX|UI / Main" data-w="28" d="M 925.5 710.3 C 748.5 760.9, 752.8 795.9, 936.8 802.1" fill="none" stroke="#34D399" stroke-width="2.20" stroke-opacity="0.32" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|ExInEngine" data-b="WIN|UI" data-w="29" d="M 668.1 496.4 C 650.7 679.7, 616.8 681.6, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="2.22" stroke-opacity="0.32" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|other" data-b="RUST|ui" data-w="30" d="M 686.5 1085.3 C 657.7 903.5, 646.5 904.7, 657.0 1088.5" fill="none" stroke="#FB923C" stroke-width="2.25" stroke-opacity="0.33" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Streaming" data-b="WIN|UI" data-w="32" d="M 726.6 507.9 C 672.9 684.1, 616.8 681.6, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="2.30" stroke-opacity="0.33" stroke-linecap="round"/>
+<path class="edge intra" data-a="TST|APPLE" data-b="TST|Common" data-w="32" d="M 369.2 670.1 C 537.1 745.7, 551.4 722.1, 407.0 607.9" fill="none" stroke="#F472B6" stroke-width="2.30" stroke-opacity="0.33" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|LinkEngine" data-b="WIN|UI" data-w="35" d="M 608.5 496.7 C 628.0 679.8, 616.8 681.6, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="2.37" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge intra" data-a="AND|AndroidService" data-b="AND|AndroidVideo" data-w="35" d="M 804.3 1039.4 C 702.4 886.0, 713.2 877.8, 832.8 1017.9" fill="none" stroke="#A78BFA" stroke-width="2.37" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge intra" data-a="TST|Common" data-b="TST|LINUX" data-w="37" d="M 407.0 607.9 C 551.4 722.1, 543.5 733.4, 386.2 637.9" fill="none" stroke="#F472B6" stroke-width="2.41" stroke-opacity="0.35" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Contracts" data-b="WIN|ExInEngine" data-w="37" d="M 889.8 631.4 C 734.9 731.0, 650.7 679.7, 668.1 496.4" fill="none" stroke="#38BDF8" stroke-width="2.41" stroke-opacity="0.35" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|LinkEngine" data-b="LNX|UI / Main" data-w="43" d="M 892.3 948.7 C 735.9 851.5, 752.8 795.9, 936.8 802.1" fill="none" stroke="#34D399" stroke-width="2.54" stroke-opacity="0.36" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Integration" data-b="WIN|VisionEngine" data-w="48" d="M 830.8 564.4 C 712.5 705.5, 605.9 684.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="2.64" stroke-opacity="0.38" stroke-linecap="round"/>
+<path class="edge intra" data-a="RUST|state" data-b="RUST|ui" data-w="48" d="M 597.8 1085.9 C 624.0 903.7, 646.5 904.7, 657.0 1088.5" fill="none" stroke="#FB923C" stroke-width="2.64" stroke-opacity="0.38" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|Streaming" data-b="LNX|UI / Main" data-w="52" d="M 928.2 863.4 C 749.5 819.1, 752.8 795.9, 936.8 802.1" fill="none" stroke="#34D399" stroke-width="2.72" stroke-opacity="0.39" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Service" data-b="WIN|UI" data-w="53" d="M 697.6 500.7 C 661.9 681.3, 616.8 681.6, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="2.74" stroke-opacity="0.39" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|Control" data-b="LNX|VisionEngine" data-w="54" d="M 925.5 710.3 C 748.5 760.9, 744.7 749.8, 915.4 681.0" fill="none" stroke="#34D399" stroke-width="2.76" stroke-opacity="0.39" stroke-linecap="round"/>
+<path class="edge intra" data-a="TST|Common" data-b="TST|WINDOWS" data-w="54" d="M 407.0 607.9 C 551.4 722.1, 532.2 758.7, 356.3 704.2" fill="none" stroke="#F472B6" stroke-width="2.76" stroke-opacity="0.39" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|UI / Main" data-b="LNX|Vision" data-w="57" d="M 936.8 802.1 C 752.8 795.9, 741.5 841.2, 907.2 921.5" fill="none" stroke="#34D399" stroke-width="2.81" stroke-opacity="0.40" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Control" data-b="WIN|Network" data-w="60" d="M 638.3 495.0 C 639.4 679.2, 693.8 692.8, 781.5 530.9" fill="none" stroke="#38BDF8" stroke-width="2.87" stroke-opacity="0.40" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Control" data-b="WIN|VisionEngine" data-w="78" d="M 638.3 495.0 C 639.4 679.2, 605.9 684.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="3.16" stroke-opacity="0.44" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|UI" data-b="WIN|VisionEngine" data-w="83" d="M 579.1 501.4 C 616.8 681.6, 605.9 684.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="3.24" stroke-opacity="0.45" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|ExIn" data-b="LNX|Streaming" data-w="110" d="M 919.2 893.0 C 746.1 830.4, 749.5 819.1, 928.2 863.4" fill="none" stroke="#34D399" stroke-width="3.62" stroke-opacity="0.50" stroke-linecap="round"/>
+<path class="edge intra" data-a="WIN|Control" data-b="WIN|UI" data-w="137" d="M 638.3 495.0 C 639.4 679.2, 616.8 681.6, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="3.95" stroke-opacity="0.54" stroke-linecap="round"/>
+<path class="edge intra" data-a="LNX|ExIn" data-b="LNX|UI / Main" data-w="137" d="M 919.2 893.0 C 746.1 830.4, 752.8 795.9, 936.8 802.1" fill="none" stroke="#34D399" stroke-width="3.95" stroke-opacity="0.54" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|UI / Main" data-b="WIN|Other" data-w="2" d="M 936.8 802.1 C 699.4 794.0, 673.4 742.9, 807.0 546.4" fill="none" stroke="#34D399" stroke-width="1.28" stroke-opacity="0.23" stroke-linecap="round"/>
+<path class="edge cross" data-a="BLD|Root/Config" data-b="TST|WINDOWS" data-w="2" d="M 445.6 567.5 C 601.1 747.1, 583.3 774.4, 356.3 704.2" fill="none" stroke="#94A3B8" stroke-width="1.28" stroke-opacity="0.23" stroke-linecap="round"/>
+<path class="edge cross" data-a="INS|Installer" data-b="WIN|UI" data-w="2" d="M 349.8 855.1 C 582.0 804.6, 627.8 733.9, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="1.28" stroke-opacity="0.23" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Vision" data-b="WIN|UI" data-w="2" d="M 907.2 921.5 C 693.4 817.9, 627.8 733.9, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="1.28" stroke-opacity="0.23" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|APPLE" data-b="WIN|Service" data-w="3" d="M 369.2 670.1 C 585.8 767.6, 651.5 733.7, 697.6 500.7" fill="none" stroke="#38BDF8" stroke-width="1.40" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|LINUX" data-b="WIN|Control" data-w="3" d="M 386.2 637.9 C 589.2 761.2, 639.7 732.6, 638.3 495.0" fill="none" stroke="#38BDF8" stroke-width="1.40" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|LINUX" data-b="WIN|Service" data-w="3" d="M 386.2 637.9 C 589.2 761.2, 651.5 733.7, 697.6 500.7" fill="none" stroke="#38BDF8" stroke-width="1.40" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Streaming" data-b="TST|LINUX" data-w="3" d="M 928.2 863.4 C 697.6 806.3, 589.2 761.2, 386.2 637.9" fill="none" stroke="#34D399" stroke-width="1.40" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|WINDOWS" data-b="WIN|Integration" data-w="3" d="M 356.3 704.2 C 583.3 774.4, 678.2 746.5, 830.8 564.4" fill="none" stroke="#F472B6" stroke-width="1.40" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Files" data-b="TST|LINUX" data-w="3" d="M 934.1 833.0 C 698.8 800.2, 589.2 761.2, 386.2 637.9" fill="none" stroke="#34D399" stroke-width="1.40" stroke-opacity="0.25" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|LinkEngine" data-b="WIN|LinkEngine" data-w="4" d="M 892.3 948.7 C 690.5 823.3, 633.7 732.9, 608.5 496.7" fill="none" stroke="#38BDF8" stroke-width="1.50" stroke-opacity="0.27" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExIn" data-b="WIN|UI" data-w="4" d="M 919.2 893.0 C 695.8 812.2, 627.8 733.9, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="1.50" stroke-opacity="0.27" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Vision" data-b="WIN|Control" data-w="5" d="M 907.2 921.5 C 693.4 817.9, 639.7 732.6, 638.3 495.0" fill="none" stroke="#38BDF8" stroke-width="1.59" stroke-opacity="0.28" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidUI" data-b="LNX|UI / Main" data-w="5" d="M 858.4 993.2 C 683.7 832.2, 699.4 794.0, 936.8 802.1" fill="none" stroke="#A78BFA" stroke-width="1.59" stroke-opacity="0.28" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExIn" data-b="WIN|Integration" data-w="5" d="M 919.2 893.0 C 695.8 812.2, 678.2 746.5, 830.8 564.4" fill="none" stroke="#34D399" stroke-width="1.59" stroke-opacity="0.28" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExIn" data-b="WIN|Streaming" data-w="6" d="M 919.2 893.0 C 695.8 812.2, 657.3 735.2, 726.6 507.9" fill="none" stroke="#38BDF8" stroke-width="1.67" stroke-opacity="0.29" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|APPLE" data-b="WIN|Control" data-w="6" d="M 369.2 670.1 C 585.8 767.6, 639.7 732.6, 638.3 495.0" fill="none" stroke="#38BDF8" stroke-width="1.67" stroke-opacity="0.29" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExIn" data-b="WIN|ExInEngine" data-w="6" d="M 919.2 893.0 C 695.8 812.2, 645.6 732.9, 668.1 496.4" fill="none" stroke="#38BDF8" stroke-width="1.67" stroke-opacity="0.29" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|LinkEngine" data-b="WIN|UI" data-w="6" d="M 892.3 948.7 C 690.5 823.3, 627.8 733.9, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="1.67" stroke-opacity="0.29" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Control" data-b="WIN|Control" data-w="7" d="M 925.5 710.3 C 697.1 775.7, 639.7 732.6, 638.3 495.0" fill="none" stroke="#38BDF8" stroke-width="1.74" stroke-opacity="0.30" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExInEngine" data-b="TST|APPLE" data-w="7" d="M 936.2 771.2 C 699.2 787.8, 585.8 767.6, 369.2 670.1" fill="none" stroke="#34D399" stroke-width="1.74" stroke-opacity="0.30" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|LINUX" data-b="WIN|LinkEngine" data-w="7" d="M 386.2 637.9 C 589.2 761.2, 633.7 732.9, 608.5 496.7" fill="none" stroke="#38BDF8" stroke-width="1.74" stroke-opacity="0.30" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExInEngine" data-b="TST|LINUX" data-w="8" d="M 936.2 771.2 C 699.2 787.8, 589.2 761.2, 386.2 637.9" fill="none" stroke="#34D399" stroke-width="1.81" stroke-opacity="0.31" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExInEngine" data-b="WIN|UI" data-w="8" d="M 936.2 771.2 C 699.2 787.8, 627.8 733.9, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="1.81" stroke-opacity="0.31" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|UI / Main" data-b="WIN|UI" data-w="8" d="M 936.8 802.1 C 699.4 794.0, 627.8 733.9, 579.1 501.4" fill="none" stroke="#38BDF8" stroke-width="1.81" stroke-opacity="0.31" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|UI / Main" data-b="WIN|Service" data-w="9" d="M 936.8 802.1 C 699.4 794.0, 651.5 733.7, 697.6 500.7" fill="none" stroke="#38BDF8" stroke-width="1.88" stroke-opacity="0.32" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|UI / Main" data-b="TST|APPLE" data-w="9" d="M 936.8 802.1 C 699.4 794.0, 585.8 767.6, 369.2 670.1" fill="none" stroke="#34D399" stroke-width="1.88" stroke-opacity="0.32" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|LINUX" data-b="WIN|Streaming" data-w="9" d="M 386.2 637.9 C 589.2 761.2, 657.3 735.2, 726.6 507.9" fill="none" stroke="#38BDF8" stroke-width="1.88" stroke-opacity="0.32" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|APPLE" data-b="WIN|Streaming" data-w="10" d="M 369.2 670.1 C 585.8 767.6, 657.3 735.2, 726.6 507.9" fill="none" stroke="#38BDF8" stroke-width="1.94" stroke-opacity="0.33" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|LINUX" data-b="WIN|ExInEngine" data-w="10" d="M 386.2 637.9 C 589.2 761.2, 645.6 732.9, 668.1 496.4" fill="none" stroke="#38BDF8" stroke-width="1.94" stroke-opacity="0.33" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|UI / Main" data-b="TST|LINUX" data-w="10" d="M 936.8 802.1 C 699.4 794.0, 589.2 761.2, 386.2 637.9" fill="none" stroke="#34D399" stroke-width="1.94" stroke-opacity="0.33" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|VisionEngine" data-b="WIN|Control" data-w="11" d="M 915.4 681.0 C 695.1 769.8, 639.7 732.6, 638.3 495.0" fill="none" stroke="#34D399" stroke-width="2.00" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExInEngine" data-b="WIN|VisionEngine" data-w="11" d="M 936.2 771.2 C 699.2 787.8, 622.0 735.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="2.00" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidService" data-b="WIN|VisionEngine" data-w="11" d="M 804.3 1039.4 C 672.9 841.5, 622.0 735.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="2.00" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Control" data-b="TST|APPLE" data-w="11" d="M 925.5 710.3 C 697.1 775.7, 585.8 767.6, 369.2 670.1" fill="none" stroke="#34D399" stroke-width="2.00" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|WINDOWS" data-b="WIN|LinkEngine" data-w="11" d="M 356.3 704.2 C 583.3 774.4, 633.7 732.9, 608.5 496.7" fill="none" stroke="#38BDF8" stroke-width="2.00" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExInEngine" data-b="WIN|Integration" data-w="11" d="M 936.2 771.2 C 699.2 787.8, 678.2 746.5, 830.8 564.4" fill="none" stroke="#34D399" stroke-width="2.00" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|WINDOWS" data-b="WIN|Service" data-w="12" d="M 356.3 704.2 C 583.3 774.4, 651.5 733.7, 697.6 500.7" fill="none" stroke="#38BDF8" stroke-width="2.05" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|WINDOWS" data-b="WIN|VisionEngine" data-w="12" d="M 356.3 704.2 C 583.3 774.4, 622.0 735.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="2.05" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExInEngine" data-b="WIN|Service" data-w="12" d="M 936.2 771.2 C 699.2 787.8, 651.5 733.7, 697.6 500.7" fill="none" stroke="#38BDF8" stroke-width="2.05" stroke-opacity="0.34" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidUI" data-b="WIN|Service" data-w="13" d="M 858.4 993.2 C 683.7 832.2, 651.5 733.7, 697.6 500.7" fill="none" stroke="#A78BFA" stroke-width="2.11" stroke-opacity="0.35" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExInEngine" data-b="WIN|LinkEngine" data-w="13" d="M 936.2 771.2 C 699.2 787.8, 633.7 732.9, 608.5 496.7" fill="none" stroke="#38BDF8" stroke-width="2.11" stroke-opacity="0.35" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidVideo" data-b="WIN|VisionEngine" data-w="16" d="M 832.8 1017.9 C 678.6 837.2, 622.0 735.4, 550.2 508.9" fill="none" stroke="#38BDF8" stroke-width="2.25" stroke-opacity="0.37" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidUI" data-b="WIN|Control" data-w="18" d="M 858.4 993.2 C 683.7 832.2, 639.7 732.6, 638.3 495.0" fill="none" stroke="#38BDF8" stroke-width="2.34" stroke-opacity="0.38" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidVpn" data-b="WIN|Control" data-w="20" d="M 740.7 1071.4 C 660.1 847.9, 639.7 732.6, 638.3 495.0" fill="none" stroke="#38BDF8" stroke-width="2.43" stroke-opacity="0.40" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Control" data-b="WIN|LinkEngine" data-w="23" d="M 925.5 710.3 C 697.1 775.7, 633.7 732.9, 608.5 496.7" fill="none" stroke="#38BDF8" stroke-width="2.55" stroke-opacity="0.41" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|VisionEngine" data-b="TST|APPLE" data-w="26" d="M 915.4 681.0 C 695.1 769.8, 585.8 767.6, 369.2 670.1" fill="none" stroke="url(#eg_4)" stroke-width="2.67" stroke-opacity="0.43" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Control" data-b="TST|LINUX" data-w="26" d="M 925.5 710.3 C 697.1 775.7, 589.2 761.2, 386.2 637.9" fill="none" stroke="url(#eg_4)" stroke-width="2.67" stroke-opacity="0.43" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|WINDOWS" data-b="WIN|ExInEngine" data-w="27" d="M 356.3 704.2 C 583.3 774.4, 645.6 732.9, 668.1 496.4" fill="none" stroke="url(#eg_3)" stroke-width="2.70" stroke-opacity="0.44" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidStorage" data-b="WIN|Control" data-w="30" d="M 773.4 1057.3 C 666.7 845.1, 639.7 732.6, 638.3 495.0" fill="none" stroke="url(#eg_6)" stroke-width="2.81" stroke-opacity="0.45" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|WINDOWS" data-b="WIN|Streaming" data-w="33" d="M 356.3 704.2 C 583.3 774.4, 657.3 735.2, 726.6 507.9" fill="none" stroke="url(#eg_3)" stroke-width="2.91" stroke-opacity="0.46" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|Streaming" data-b="WIN|Streaming" data-w="55" d="M 928.2 863.4 C 697.6 806.3, 657.3 735.2, 726.6 507.9" fill="none" stroke="url(#eg_0)" stroke-width="3.54" stroke-opacity="0.55" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|VisionEngine" data-b="TST|LINUX" data-w="61" d="M 915.4 681.0 C 695.1 769.8, 589.2 761.2, 386.2 637.9" fill="none" stroke="url(#eg_4)" stroke-width="3.69" stroke-opacity="0.57" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidVideo" data-b="WIN|Control" data-w="76" d="M 832.8 1017.9 C 678.6 837.2, 639.7 732.6, 638.3 495.0" fill="none" stroke="url(#eg_6)" stroke-width="4.03" stroke-opacity="0.62" stroke-linecap="round"/>
+<path class="edge cross" data-a="AND|AndroidService" data-b="WIN|Control" data-w="77" d="M 804.3 1039.4 C 672.9 841.5, 639.7 732.6, 638.3 495.0" fill="none" stroke="url(#eg_6)" stroke-width="4.05" stroke-opacity="0.62" stroke-linecap="round"/>
+<path class="edge cross" data-a="LNX|ExInEngine" data-b="WIN|ExInEngine" data-w="78" d="M 936.2 771.2 C 699.2 787.8, 645.6 732.9, 668.1 496.4" fill="none" stroke="url(#eg_0)" stroke-width="4.07" stroke-opacity="0.63" stroke-linecap="round"/>
+<path class="edge cross" data-a="TST|WINDOWS" data-b="WIN|Control" data-w="80" d="M 356.3 704.2 C 583.3 774.4, 639.7 732.6, 638.3 495.0" fill="none" stroke="url(#eg_3)" stroke-width="4.11" stroke-opacity="0.63" stroke-linecap="round"/>
+</g>
+<g id="sectors">
+<path d="M 529.54 488.52 A 322.96 322.96 0 0 1 918.70 628.82" fill="none" stroke="#38BDF8" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<g transform="translate(801.6,343.7)"><rect x="-94.9" y="-12.0" width="189.8" height="24" rx="12" fill="#070D1A" fill-opacity="0.90" stroke="#38BDF8" stroke-width="1.2" stroke-opacity="0.7"/><text x="0" y="0.5" fill="#38BDF8" font-size="11.2" font-weight="700" letter-spacing="1.1" text-anchor="middle" dominant-baseline="middle">WINDOWS · WPF · 5,341</text></g>
+<path d="M 934.23 658.85 A 322.96 322.96 0 0 1 906.98 973.72" fill="none" stroke="#34D399" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<g transform="translate(1145.4,839.0)"><rect x="-106.6" y="-12.0" width="213.2" height="24" rx="12" fill="#070D1A" fill-opacity="0.90" stroke="#34D399" stroke-width="1.2" stroke-opacity="0.7"/><text x="0" y="0.5" fill="#34D399" font-size="11.2" font-weight="700" letter-spacing="1.1" text-anchor="middle" dominant-baseline="middle">LINUX · AVALONIA · 2,178</text></g>
+<path d="M 886.52 1000.64 A 322.96 322.96 0 0 1 736.65 1100.16" fill="none" stroke="#A78BFA" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<g transform="translate(921.7,1216.2)"><rect x="-122.2" y="-12.0" width="244.4" height="24" rx="12" fill="#070D1A" fill-opacity="0.90" stroke="#A78BFA" stroke-width="1.2" stroke-opacity="0.7"/><text x="0" y="0.5" fill="#A78BFA" font-size="11.2" font-weight="700" letter-spacing="1.1" text-anchor="middle" dominant-baseline="middle">ANDROID · LINK CONTROL · 765</text></g>
+<path d="M 703.91 1108.57 A 322.96 322.96 0 0 1 390.22 996.72" fill="none" stroke="#FB923C" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<g transform="translate(478.4,1245.2)"><rect x="-110.5" y="-12.0" width="221.0" height="24" rx="12" fill="#070D1A" fill-opacity="0.90" stroke="#FB923C" stroke-width="1.2" stroke-opacity="0.7"/><text x="0" y="0.5" fill="#FB923C" font-size="11.2" font-weight="700" letter-spacing="1.1" text-anchor="middle" dominant-baseline="middle">RUST · CORE &amp; RELAY · 533</text></g>
+<path d="M 370.19 969.49 A 322.96 322.96 0 0 1 343.37 919.72" fill="none" stroke="#FACC15" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<path d="M 331.64 888.02 A 322.96 322.96 0 0 1 319.62 832.78" fill="none" stroke="#2DD4BF" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<path d="M 317.12 799.07 A 322.96 322.96 0 0 1 320.83 742.66" fill="none" stroke="#E2E8F0" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<path d="M 327.74 709.57 A 322.96 322.96 0 0 1 395.16 581.39" fill="none" stroke="#F472B6" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<g transform="translate(204.1,562.7)"><rect x="-55.9" y="-12.0" width="111.8" height="24" rx="12" fill="#070D1A" fill-opacity="0.90" stroke="#F472B6" stroke-width="1.2" stroke-opacity="0.7"/><text x="0" y="0.5" fill="#F472B6" font-size="11.2" font-weight="700" letter-spacing="1.1" text-anchor="middle" dominant-baseline="middle">TESTS · 210</text></g>
+<path d="M 418.52 556.95 A 322.96 322.96 0 0 1 498.42 501.73" fill="none" stroke="#94A3B8" stroke-width="4" stroke-opacity="0.88" stroke-linecap="round"/>
+<g transform="translate(356.5,381.8)"><rect x="-98.8" y="-12.0" width="197.6" height="24" rx="12" fill="#070D1A" fill-opacity="0.90" stroke="#94A3B8" stroke-width="1.2" stroke-opacity="0.7"/><text x="0" y="0.5" fill="#94A3B8" font-size="11.2" font-weight="700" letter-spacing="1.1" text-anchor="middle" dominant-baseline="middle">SCRIPTS &amp; CONFIG · 777</text></g>
+</g>
+<g id="nodes">
+<g class="node" data-id="AND|AndroidService" data-label="Android · Service" data-cnt="163">
+<circle cx="804.3" cy="1039.4" r="13.7" fill="#A78BFA" opacity="0.14"/>
+<circle cx="804.3" cy="1039.4" r="9.7" fill="#0B1324" stroke="#A78BFA" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="804.3" cy="1039.4" r="4.1" fill="#A78BFA"/>
+<line x1="811.3" y1="1049.9" x2="822.5" y2="1066.9" stroke="#A78BFA" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="824.7" y="1070.2" text-anchor="start" dominant-baseline="middle" transform="rotate(56.4 824.7 1070.2)" font-size="11.2" font-weight="600" fill="#E2E8F0">Service<tspan fill="#A78BFA" font-size="10.0" font-weight="500"> 163</tspan></text>
+</g>
+<g class="node" data-id="AND|AndroidStorage" data-label="Android · Storage" data-cnt="40">
+<circle cx="773.4" cy="1057.3" r="11.2" fill="#A78BFA" opacity="0.14"/>
+<circle cx="773.4" cy="1057.3" r="7.2" fill="#0B1324" stroke="#A78BFA" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="773.4" cy="1057.3" r="3.0" fill="#A78BFA"/>
+<line x1="778.0" y1="1066.4" x2="788.3" y2="1086.8" stroke="#A78BFA" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="790.1" y="1090.3" text-anchor="start" dominant-baseline="middle" transform="rotate(63.3 790.1 1090.3)" font-size="11.2" font-weight="600" fill="#E2E8F0">Storage<tspan fill="#A78BFA" font-size="10.0" font-weight="500"> 40</tspan></text>
+</g>
+<g class="node" data-id="AND|AndroidUI" data-label="Android · UI" data-cnt="324">
+<circle cx="858.4" cy="993.2" r="15.6" fill="#A78BFA" opacity="0.14"/>
+<circle cx="858.4" cy="993.2" r="11.6" fill="#0B1324" stroke="#A78BFA" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="858.4" cy="993.2" r="4.9" fill="#A78BFA"/>
+<line x1="869.2" y1="1003.1" x2="882.7" y2="1015.5" stroke="#A78BFA" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="885.7" y="1018.2" text-anchor="start" dominant-baseline="middle" transform="rotate(42.6 885.7 1018.2)" font-size="11.2" font-weight="600" fill="#E2E8F0">UI<tspan fill="#A78BFA" font-size="10.0" font-weight="500"> 324</tspan></text>
+</g>
+<g class="node" data-id="AND|AndroidVideo" data-label="Android · Video" data-cnt="199">
+<circle cx="832.8" cy="1017.9" r="14.2" fill="#A78BFA" opacity="0.14"/>
+<circle cx="832.8" cy="1017.9" r="10.2" fill="#0B1324" stroke="#A78BFA" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="832.8" cy="1017.9" r="4.3" fill="#A78BFA"/>
+<line x1="841.3" y1="1027.9" x2="854.2" y2="1043.0" stroke="#A78BFA" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="856.8" y="1046.1" text-anchor="start" dominant-baseline="middle" transform="rotate(49.5 856.8 1046.1)" font-size="11.2" font-weight="600" fill="#E2E8F0">Video<tspan fill="#A78BFA" font-size="10.0" font-weight="500"> 199</tspan></text>
+</g>
+<g class="node" data-id="AND|AndroidVpn" data-label="Android · Vpn" data-cnt="36">
+<circle cx="740.7" cy="1071.4" r="11.1" fill="#A78BFA" opacity="0.14"/>
+<circle cx="740.7" cy="1071.4" r="7.1" fill="#0B1324" stroke="#A78BFA" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="740.7" cy="1071.4" r="3.0" fill="#A78BFA"/>
+<line x1="744.1" y1="1080.9" x2="751.8" y2="1102.4" stroke="#A78BFA" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="753.2" y="1106.2" text-anchor="start" dominant-baseline="middle" transform="rotate(70.2 753.2 1106.2)" font-size="11.2" font-weight="600" fill="#E2E8F0">Vpn<tspan fill="#A78BFA" font-size="10.0" font-weight="500"> 36</tspan></text>
+</g>
+<g class="node" data-id="APP|Bridge" data-label="Apple · Bridge" data-cnt="12">
+<circle cx="343.7" cy="772.5" r="10.1" fill="#E2E8F0" opacity="0.14"/>
+<circle cx="343.7" cy="772.5" r="6.1" fill="#0B1324" stroke="#E2E8F0" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="343.7" cy="772.5" r="2.6" fill="#E2E8F0"/>
+<line x1="334.6" y1="771.9" x2="310.8" y2="770.3" stroke="#E2E8F0" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="306.8" y="770.1" text-anchor="end" dominant-baseline="middle" transform="rotate(363.8 306.8 770.1)" font-size="11.2" font-weight="600" fill="#E2E8F0">Bridge<tspan fill="#E2E8F0" font-size="10.0" font-weight="500"> 12</tspan></text>
+</g>
+<g class="node" data-id="BLD|Root/Config" data-label="Build · Root/Config" data-cnt="694">
+<circle cx="445.6" cy="567.5" r="18.8" fill="#94A3B8" opacity="0.14"/>
+<circle cx="445.6" cy="567.5" r="14.8" fill="#0B1324" stroke="#94A3B8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="445.6" cy="567.5" r="6.2" fill="#94A3B8"/>
+<line x1="433.9" y1="554.1" x2="424.0" y2="542.6" stroke="#94A3B8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="421.4" y="539.6" text-anchor="end" dominant-baseline="middle" transform="rotate(409.1 421.4 539.6)" font-size="11.2" font-weight="600" fill="#E2E8F0">Root/Config<tspan fill="#94A3B8" font-size="10.0" font-weight="500"> 694</tspan></text>
+</g>
+<g class="node" data-id="BLD|Scripts" data-label="Build · Scripts" data-cnt="83">
+<circle cx="498.8" cy="530.8" r="12.3" fill="#94A3B8" opacity="0.14"/>
+<circle cx="498.8" cy="530.8" r="8.3" fill="#0B1324" stroke="#94A3B8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="498.8" cy="530.8" r="3.5" fill="#94A3B8"/>
+<line x1="493.4" y1="520.9" x2="483.1" y2="501.8" stroke="#94A3B8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="481.2" y="498.2" text-anchor="end" dominant-baseline="middle" transform="rotate(421.6 481.2 498.2)" font-size="11.2" font-weight="600" fill="#E2E8F0">Scripts<tspan fill="#94A3B8" font-size="10.0" font-weight="500"> 83</tspan></text>
+</g>
+<g class="node" data-id="CF|novora-relay" data-label="Relay · novora-relay" data-cnt="37">
+<circle cx="378.6" cy="932.9" r="11.1" fill="#FACC15" opacity="0.14"/>
+<circle cx="378.6" cy="932.9" r="7.1" fill="#0B1324" stroke="#FACC15" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="378.6" cy="932.9" r="3.0" fill="#FACC15"/>
+<line x1="369.7" y1="937.7" x2="349.5" y2="948.5" stroke="#FACC15" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="346.0" y="950.4" text-anchor="end" dominant-baseline="middle" transform="rotate(331.7 346.0 950.4)" font-size="11.2" font-weight="600" fill="#E2E8F0">novora-relay<tspan fill="#FACC15" font-size="10.0" font-weight="500"> 37</tspan></text>
+</g>
+<g class="node" data-id="INS|Installer" data-label="Installer · Installer" data-cnt="45">
+<circle cx="349.8" cy="855.1" r="11.3" fill="#2DD4BF" opacity="0.14"/>
+<circle cx="349.8" cy="855.1" r="7.3" fill="#0B1324" stroke="#2DD4BF" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="349.8" cy="855.1" r="3.1" fill="#2DD4BF"/>
+<line x1="339.7" y1="857.3" x2="317.6" y2="862.2" stroke="#2DD4BF" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="313.7" y="863.0" text-anchor="end" dominant-baseline="middle" transform="rotate(347.7 313.7 863.0)" font-size="11.2" font-weight="600" fill="#E2E8F0">Installer<tspan fill="#2DD4BF" font-size="10.0" font-weight="500"> 45</tspan></text>
+</g>
+<g class="node" data-id="LNX|Control" data-label="Linux · Control" data-cnt="457">
+<circle cx="925.5" cy="710.3" r="16.9" fill="#34D399" opacity="0.14"/>
+<circle cx="925.5" cy="710.3" r="12.9" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="925.5" cy="710.3" r="5.4" fill="#34D399"/>
+<line x1="940.8" y1="705.9" x2="957.2" y2="701.2" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="961.1" y="700.1" text-anchor="start" dominant-baseline="middle" transform="rotate(-16.0 961.1 700.1)" font-size="11.2" font-weight="600" fill="#E2E8F0">Control<tspan fill="#34D399" font-size="10.0" font-weight="500"> 457</tspan></text>
+</g>
+<g class="node" data-id="LNX|ExIn" data-label="Linux · ExIn" data-cnt="67">
+<circle cx="919.2" cy="893.0" r="11.9" fill="#34D399" opacity="0.14"/>
+<circle cx="919.2" cy="893.0" r="7.9" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="919.2" cy="893.0" r="3.3" fill="#34D399"/>
+<line x1="929.5" y1="896.7" x2="950.3" y2="904.2" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="954.0" y="905.6" text-anchor="start" dominant-baseline="middle" transform="rotate(19.9 954.0 905.6)" font-size="11.2" font-weight="600" fill="#E2E8F0">ExIn<tspan fill="#34D399" font-size="10.0" font-weight="500"> 67</tspan></text>
+</g>
+<g class="node" data-id="LNX|ExInEngine" data-label="Linux · ExInEngine" data-cnt="186">
+<circle cx="936.2" cy="771.2" r="14.0" fill="#34D399" opacity="0.14"/>
+<circle cx="936.2" cy="771.2" r="10.0" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="936.2" cy="771.2" r="4.2" fill="#34D399"/>
+<line x1="949.2" y1="770.3" x2="969.1" y2="768.9" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="973.1" y="768.6" text-anchor="start" dominant-baseline="middle" transform="rotate(-4.0 973.1 768.6)" font-size="11.2" font-weight="600" fill="#E2E8F0">ExInEngine<tspan fill="#34D399" font-size="10.0" font-weight="500"> 186</tspan></text>
+</g>
+<g class="node" data-id="LNX|Files" data-label="Linux · Files" data-cnt="173">
+<circle cx="934.1" cy="833.0" r="13.8" fill="#34D399" opacity="0.14"/>
+<circle cx="934.1" cy="833.0" r="9.8" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="934.1" cy="833.0" r="4.1" fill="#34D399"/>
+<line x1="946.8" y1="834.8" x2="966.8" y2="837.6" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="970.8" y="838.1" text-anchor="start" dominant-baseline="middle" transform="rotate(7.9 970.8 838.1)" font-size="11.2" font-weight="600" fill="#E2E8F0">Files<tspan fill="#34D399" font-size="10.0" font-weight="500"> 173</tspan></text>
+</g>
+<g class="node" data-id="LNX|LinkEngine" data-label="Linux · LinkEngine" data-cnt="17">
+<circle cx="892.3" cy="948.7" r="10.4" fill="#34D399" opacity="0.14"/>
+<circle cx="892.3" cy="948.7" r="6.4" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="892.3" cy="948.7" r="2.7" fill="#34D399"/>
+<line x1="900.2" y1="953.6" x2="920.3" y2="966.1" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="923.7" y="968.2" text-anchor="start" dominant-baseline="middle" transform="rotate(31.8 923.7 968.2)" font-size="11.2" font-weight="600" fill="#E2E8F0">LinkEngine<tspan fill="#34D399" font-size="10.0" font-weight="500"> 17</tspan></text>
+</g>
+<g class="node" data-id="LNX|LinkRelay" data-label="Linux · LinkRelay" data-cnt="208">
+<circle cx="932.5" cy="740.5" r="14.3" fill="#34D399" opacity="0.14"/>
+<circle cx="932.5" cy="740.5" r="10.3" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="932.5" cy="740.5" r="4.3" fill="#34D399"/>
+<line x1="945.5" y1="738.2" x2="965.0" y2="734.7" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="968.9" y="734.0" text-anchor="start" dominant-baseline="middle" transform="rotate(-10.0 968.9 734.0)" font-size="11.2" font-weight="600" fill="#E2E8F0">LinkRelay<tspan fill="#34D399" font-size="10.0" font-weight="500"> 208</tspan></text>
+</g>
+<g class="node" data-id="LNX|Streaming" data-label="Linux · Streaming" data-cnt="146">
+<circle cx="928.2" cy="863.4" r="13.4" fill="#34D399" opacity="0.14"/>
+<circle cx="928.2" cy="863.4" r="9.4" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="928.2" cy="863.4" r="3.9" fill="#34D399"/>
+<line x1="940.3" y1="866.4" x2="960.3" y2="871.3" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="964.2" y="872.3" text-anchor="start" dominant-baseline="middle" transform="rotate(13.9 964.2 872.3)" font-size="11.2" font-weight="600" fill="#E2E8F0">Streaming<tspan fill="#34D399" font-size="10.0" font-weight="500"> 146</tspan></text>
+</g>
+<g class="node" data-id="LNX|UI / Main" data-label="Linux · UI / Main" data-cnt="184">
+<circle cx="936.8" cy="802.1" r="14.0" fill="#34D399" opacity="0.14"/>
+<circle cx="936.8" cy="802.1" r="10.0" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="936.8" cy="802.1" r="4.2" fill="#34D399"/>
+<line x1="949.7" y1="802.6" x2="969.8" y2="803.3" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="973.8" y="803.4" text-anchor="start" dominant-baseline="middle" transform="rotate(2.0 973.8 803.4)" font-size="11.2" font-weight="600" fill="#E2E8F0">UI / Main<tspan fill="#34D399" font-size="10.0" font-weight="500"> 184</tspan></text>
+</g>
+<g class="node" data-id="LNX|Vision" data-label="Linux · Vision" data-cnt="42">
+<circle cx="907.2" cy="921.5" r="11.3" fill="#34D399" opacity="0.14"/>
+<circle cx="907.2" cy="921.5" r="7.3" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="907.2" cy="921.5" r="3.1" fill="#34D399"/>
+<line x1="916.4" y1="926.0" x2="936.9" y2="935.9" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="940.5" y="937.7" text-anchor="start" dominant-baseline="middle" transform="rotate(25.9 940.5 937.7)" font-size="11.2" font-weight="600" fill="#E2E8F0">Vision<tspan fill="#34D399" font-size="10.0" font-weight="500"> 42</tspan></text>
+</g>
+<g class="node" data-id="LNX|VisionEngine" data-label="Linux · VisionEngine" data-cnt="697">
+<circle cx="915.4" cy="681.0" r="18.8" fill="#34D399" opacity="0.14"/>
+<circle cx="915.4" cy="681.0" r="14.8" fill="#0B1324" stroke="#34D399" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="915.4" cy="681.0" r="6.2" fill="#34D399"/>
+<line x1="932.0" y1="674.3" x2="946.0" y2="668.7" stroke="#34D399" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="949.8" y="667.2" text-anchor="start" dominant-baseline="middle" transform="rotate(-21.9 949.8 667.2)" font-size="11.2" font-weight="600" fill="#E2E8F0">VisionEngine<tspan fill="#34D399" font-size="10.0" font-weight="500"> 697</tspan></text>
+</g>
+<g class="node" data-id="RUST|adb" data-label="Rust · adb" data-cnt="19">
+<circle cx="439.2" cy="1010.8" r="10.5" fill="#FB923C" opacity="0.14"/>
+<circle cx="439.2" cy="1010.8" r="6.5" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="439.2" cy="1010.8" r="2.7" fill="#FB923C"/>
+<line x1="432.9" y1="1017.8" x2="416.9" y2="1035.1" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="414.2" y="1038.1" text-anchor="end" dominant-baseline="middle" transform="rotate(312.5 414.2 1038.1)" font-size="11.2" font-weight="600" fill="#E2E8F0">adb<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 19</tspan></text>
+</g>
+<g class="node" data-id="RUST|control" data-label="Rust · control" data-cnt="43">
+<circle cx="568.7" cy="1080.3" r="11.3" fill="#FB923C" opacity="0.14"/>
+<circle cx="568.7" cy="1080.3" r="7.3" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="568.7" cy="1080.3" r="3.1" fill="#FB923C"/>
+<line x1="566.2" y1="1090.3" x2="560.8" y2="1112.3" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="559.8" y="1116.2" text-anchor="end" dominant-baseline="middle" transform="rotate(283.9 559.8 1116.2)" font-size="11.2" font-weight="600" fill="#E2E8F0">control<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 43</tspan></text>
+</g>
+<g class="node" data-id="RUST|files_v2" data-label="Rust · files_v2" data-cnt="41">
+<circle cx="540.3" cy="1071.7" r="11.2" fill="#FB923C" opacity="0.14"/>
+<circle cx="540.3" cy="1071.7" r="7.2" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="540.3" cy="1071.7" r="3.0" fill="#FB923C"/>
+<line x1="536.8" y1="1081.4" x2="529.2" y2="1102.8" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="527.8" y="1106.6" text-anchor="end" dominant-baseline="middle" transform="rotate(289.6 527.8 1106.6)" font-size="11.2" font-weight="600" fill="#E2E8F0">files_v2<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 41</tspan></text>
+</g>
+<g class="node" data-id="RUST|link_engine" data-label="Rust · link_engine" data-cnt="39">
+<circle cx="512.9" cy="1060.4" r="11.2" fill="#FB923C" opacity="0.14"/>
+<circle cx="512.9" cy="1060.4" r="7.2" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="512.9" cy="1060.4" r="3.0" fill="#FB923C"/>
+<line x1="508.5" y1="1069.6" x2="498.7" y2="1090.2" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="497.0" y="1093.8" text-anchor="end" dominant-baseline="middle" transform="rotate(295.4 497.0 1093.8)" font-size="11.2" font-weight="600" fill="#E2E8F0">link_engine<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 39</tspan></text>
+</g>
+<g class="node" data-id="RUST|other" data-label="Rust · other" data-cnt="102">
+<circle cx="686.5" cy="1085.3" r="12.6" fill="#FB923C" opacity="0.14"/>
+<circle cx="686.5" cy="1085.3" r="8.6" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="686.5" cy="1085.3" r="3.6" fill="#FB923C"/>
+<line x1="688.4" y1="1096.8" x2="691.7" y2="1117.9" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="692.3" y="1121.8" text-anchor="start" dominant-baseline="middle" transform="rotate(81.0 692.3 1121.8)" font-size="11.2" font-weight="600" fill="#E2E8F0">other<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 102</tspan></text>
+</g>
+<g class="node" data-id="RUST|platform" data-label="Rust · platform" data-cnt="15">
+<circle cx="418.4" cy="989.7" r="10.3" fill="#FB923C" opacity="0.14"/>
+<circle cx="418.4" cy="989.7" r="6.3" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="418.4" cy="989.7" r="2.6" fill="#FB923C"/>
+<line x1="411.5" y1="995.9" x2="393.8" y2="1011.7" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="390.8" y="1014.3" text-anchor="end" dominant-baseline="middle" transform="rotate(318.3 390.8 1014.3)" font-size="11.2" font-weight="600" fill="#E2E8F0">platform<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 15</tspan></text>
+</g>
+<g class="node" data-id="RUST|state" data-label="Rust · state" data-cnt="46">
+<circle cx="597.8" cy="1085.9" r="11.4" fill="#FB923C" opacity="0.14"/>
+<circle cx="597.8" cy="1085.9" r="7.4" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="597.8" cy="1085.9" r="3.1" fill="#FB923C"/>
+<line x1="596.3" y1="1096.2" x2="593.1" y2="1118.6" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="592.5" y="1122.6" text-anchor="end" dominant-baseline="middle" transform="rotate(278.2 592.5 1122.6)" font-size="11.2" font-weight="600" fill="#E2E8F0">state<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 46</tspan></text>
+</g>
+<g class="node" data-id="RUST|streaming" data-label="Rust · streaming" data-cnt="39">
+<circle cx="486.7" cy="1046.3" r="11.2" fill="#FB923C" opacity="0.14"/>
+<circle cx="486.7" cy="1046.3" r="7.2" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="486.7" cy="1046.3" r="3.0" fill="#FB923C"/>
+<line x1="481.5" y1="1055.0" x2="469.7" y2="1074.6" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="467.6" y="1078.0" text-anchor="end" dominant-baseline="middle" transform="rotate(301.1 467.6 1078.0)" font-size="11.2" font-weight="600" fill="#E2E8F0">streaming<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 39</tspan></text>
+</g>
+<g class="node" data-id="RUST|ui" data-label="Rust · ui" data-cnt="85">
+<circle cx="657.0" cy="1088.5" r="12.3" fill="#FB923C" opacity="0.14"/>
+<circle cx="657.0" cy="1088.5" r="8.3" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="657.0" cy="1088.5" r="3.5" fill="#FB923C"/>
+<line x1="657.7" y1="1099.8" x2="658.9" y2="1121.4" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="659.1" y="1125.4" text-anchor="start" dominant-baseline="middle" transform="rotate(86.7 659.1 1125.4)" font-size="11.2" font-weight="600" fill="#E2E8F0">ui<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 85</tspan></text>
+</g>
+<g class="node" data-id="RUST|vision" data-label="Rust · vision" data-cnt="21">
+<circle cx="462.1" cy="1029.8" r="10.5" fill="#FB923C" opacity="0.14"/>
+<circle cx="462.1" cy="1029.8" r="6.5" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="462.1" cy="1029.8" r="2.7" fill="#FB923C"/>
+<line x1="456.4" y1="1037.4" x2="442.3" y2="1056.2" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="439.9" y="1059.4" text-anchor="end" dominant-baseline="middle" transform="rotate(306.8 439.9 1059.4)" font-size="11.2" font-weight="600" fill="#E2E8F0">vision<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 21</tspan></text>
+</g>
+<g class="node" data-id="RUST|vision_engine" data-label="Rust · vision_engine" data-cnt="68">
+<circle cx="627.4" cy="1088.7" r="11.9" fill="#FB923C" opacity="0.14"/>
+<circle cx="627.4" cy="1088.7" r="7.9" fill="#0B1324" stroke="#FB923C" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="627.4" cy="1088.7" r="3.3" fill="#FB923C"/>
+<line x1="626.9" y1="1099.6" x2="625.9" y2="1121.7" stroke="#FB923C" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="625.8" y="1125.7" text-anchor="end" dominant-baseline="middle" transform="rotate(272.4 625.8 1125.7)" font-size="11.2" font-weight="600" fill="#E2E8F0">vision_engine<tspan fill="#FB923C" font-size="10.0" font-weight="500"> 68</tspan></text>
+</g>
+<g class="node" data-id="TST|APPLE" data-label="Tests · APPLE" data-cnt="39">
+<circle cx="369.2" cy="670.1" r="11.2" fill="#F472B6" opacity="0.14"/>
+<circle cx="369.2" cy="670.1" r="7.2" fill="#0B1324" stroke="#F472B6" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="369.2" cy="670.1" r="3.0" fill="#F472B6"/>
+<line x1="359.9" y1="666.0" x2="339.1" y2="656.6" stroke="#F472B6" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="335.5" y="655.0" text-anchor="end" dominant-baseline="middle" transform="rotate(384.2 335.5 655.0)" font-size="11.2" font-weight="600" fill="#E2E8F0">APPLE<tspan fill="#F472B6" font-size="10.0" font-weight="500"> 39</tspan></text>
+</g>
+<g class="node" data-id="TST|Common" data-label="Tests · Common" data-cnt="33">
+<circle cx="407.0" cy="607.9" r="11.0" fill="#F472B6" opacity="0.14"/>
+<circle cx="407.0" cy="607.9" r="7.0" fill="#0B1324" stroke="#F472B6" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="407.0" cy="607.9" r="2.9" fill="#F472B6"/>
+<line x1="399.1" y1="601.8" x2="381.1" y2="587.5" stroke="#F472B6" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="377.9" y="585.0" text-anchor="end" dominant-baseline="middle" transform="rotate(398.3 377.9 585.0)" font-size="11.2" font-weight="600" fill="#E2E8F0">Common<tspan fill="#F472B6" font-size="10.0" font-weight="500"> 33</tspan></text>
+</g>
+<g class="node" data-id="TST|LINUX" data-label="Tests · LINUX" data-cnt="37">
+<circle cx="386.2" cy="637.9" r="11.1" fill="#F472B6" opacity="0.14"/>
+<circle cx="386.2" cy="637.9" r="7.1" fill="#0B1324" stroke="#F472B6" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="386.2" cy="637.9" r="3.0" fill="#F472B6"/>
+<line x1="377.5" y1="632.6" x2="358.0" y2="620.8" stroke="#F472B6" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="354.5" y="618.7" text-anchor="end" dominant-baseline="middle" transform="rotate(391.3 354.5 618.7)" font-size="11.2" font-weight="600" fill="#E2E8F0">LINUX<tspan fill="#F472B6" font-size="10.0" font-weight="500"> 37</tspan></text>
+</g>
+<g class="node" data-id="TST|WINDOWS" data-label="Tests · WINDOWS" data-cnt="101">
+<circle cx="356.3" cy="704.2" r="12.6" fill="#F472B6" opacity="0.14"/>
+<circle cx="356.3" cy="704.2" r="8.6" fill="#0B1324" stroke="#F472B6" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="356.3" cy="704.2" r="3.6" fill="#F472B6"/>
+<line x1="345.2" y1="700.8" x2="324.8" y2="694.5" stroke="#F472B6" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="321.0" y="693.3" text-anchor="end" dominant-baseline="middle" transform="rotate(377.2 321.0 693.3)" font-size="11.2" font-weight="600" fill="#E2E8F0">WINDOWS<tspan fill="#F472B6" font-size="10.0" font-weight="500"> 101</tspan></text>
+</g>
+<g class="node" data-id="WIN|Contracts" data-label="Windows · Contracts" data-cnt="19">
+<circle cx="889.8" cy="631.4" r="10.5" fill="#38BDF8" opacity="0.14"/>
+<circle cx="889.8" cy="631.4" r="6.5" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="889.8" cy="631.4" r="2.7" fill="#38BDF8"/>
+<line x1="897.7" y1="626.2" x2="917.5" y2="613.5" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="920.9" y="611.3" text-anchor="start" dominant-baseline="middle" transform="rotate(-32.7 920.9 611.3)" font-size="11.2" font-weight="600" fill="#E2E8F0">Contracts<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 19</tspan></text>
+</g>
+<g class="node" data-id="WIN|Control" data-label="Windows · Control" data-cnt="642">
+<circle cx="638.3" cy="495.0" r="18.4" fill="#38BDF8" opacity="0.14"/>
+<circle cx="638.3" cy="495.0" r="14.4" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="638.3" cy="495.0" r="6.1" fill="#38BDF8"/>
+<line x1="638.2" y1="477.6" x2="638.1" y2="462.0" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="638.1" y="458.0" text-anchor="end" dominant-baseline="middle" transform="rotate(89.7 638.1 458.0)" font-size="11.2" font-weight="600" fill="#E2E8F0">Control<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 642</tspan></text>
+</g>
+<g class="node" data-id="WIN|ExInEngine" data-label="Windows · ExInEngine" data-cnt="473">
+<circle cx="668.1" cy="496.4" r="17.1" fill="#38BDF8" opacity="0.14"/>
+<circle cx="668.1" cy="496.4" r="13.1" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="668.1" cy="496.4" r="5.5" fill="#38BDF8"/>
+<line x1="669.6" y1="480.4" x2="671.2" y2="463.5" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="671.6" y="459.5" text-anchor="start" dominant-baseline="middle" transform="rotate(-84.6 671.6 459.5)" font-size="11.2" font-weight="600" fill="#E2E8F0">ExInEngine<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 473</tspan></text>
+</g>
+<g class="node" data-id="WIN|Integration" data-label="Windows · Integration" data-cnt="63">
+<circle cx="830.8" cy="564.4" r="11.8" fill="#38BDF8" opacity="0.14"/>
+<circle cx="830.8" cy="564.4" r="7.8" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="830.8" cy="564.4" r="3.3" fill="#38BDF8"/>
+<line x1="837.7" y1="556.2" x2="852.0" y2="539.2" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="854.6" y="536.1" text-anchor="start" dominant-baseline="middle" transform="rotate(-50.0 854.6 536.1)" font-size="11.2" font-weight="600" fill="#E2E8F0">Integration<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 63</tspan></text>
+</g>
+<g class="node" data-id="WIN|LinkEngine" data-label="Windows · LinkEngine" data-cnt="722">
+<circle cx="608.5" cy="496.7" r="19.0" fill="#38BDF8" opacity="0.14"/>
+<circle cx="608.5" cy="496.7" r="15.0" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="608.5" cy="496.7" r="6.3" fill="#38BDF8"/>
+<line x1="606.6" y1="478.8" x2="605.0" y2="463.9" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="604.6" y="459.9" text-anchor="end" dominant-baseline="middle" transform="rotate(83.9 604.6 459.9)" font-size="11.2" font-weight="600" fill="#E2E8F0">LinkEngine<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 722</tspan></text>
+</g>
+<g class="node" data-id="WIN|Model" data-label="Windows · Model" data-cnt="89">
+<circle cx="754.6" cy="518.1" r="12.4" fill="#38BDF8" opacity="0.14"/>
+<circle cx="754.6" cy="518.1" r="8.4" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="754.6" cy="518.1" r="3.5" fill="#38BDF8"/>
+<line x1="759.0" y1="507.6" x2="767.4" y2="487.6" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="768.9" y="483.9" text-anchor="start" dominant-baseline="middle" transform="rotate(-67.3 768.9 483.9)" font-size="11.2" font-weight="600" fill="#E2E8F0">Model<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 89</tspan></text>
+</g>
+<g class="node" data-id="WIN|NVIDIA" data-label="Windows · NVIDIA" data-cnt="47">
+<circle cx="872.4" cy="607.1" r="11.4" fill="#38BDF8" opacity="0.14"/>
+<circle cx="872.4" cy="607.1" r="7.4" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="872.4" cy="607.1" r="3.1" fill="#38BDF8"/>
+<line x1="880.5" y1="600.6" x2="898.2" y2="586.6" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="901.3" y="584.1" text-anchor="start" dominant-baseline="middle" transform="rotate(-38.5 901.3 584.1)" font-size="11.2" font-weight="600" fill="#E2E8F0">NVIDIA<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 47</tspan></text>
+</g>
+<g class="node" data-id="WIN|Network" data-label="Windows · Network" data-cnt="79">
+<circle cx="781.5" cy="530.9" r="12.2" fill="#38BDF8" opacity="0.14"/>
+<circle cx="781.5" cy="530.9" r="8.2" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="781.5" cy="530.9" r="3.4" fill="#38BDF8"/>
+<line x1="786.9" y1="521.1" x2="797.3" y2="501.9" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="799.2" y="498.4" text-anchor="start" dominant-baseline="middle" transform="rotate(-61.5 799.2 498.4)" font-size="11.2" font-weight="600" fill="#E2E8F0">Network<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 79</tspan></text>
+</g>
+<g class="node" data-id="WIN|Other" data-label="Windows · Other" data-cnt="67">
+<circle cx="807.0" cy="546.4" r="11.9" fill="#38BDF8" opacity="0.14"/>
+<circle cx="807.0" cy="546.4" r="7.9" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="807.0" cy="546.4" r="3.3" fill="#38BDF8"/>
+<line x1="813.1" y1="537.4" x2="825.6" y2="519.2" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="827.8" y="515.9" text-anchor="start" dominant-baseline="middle" transform="rotate(-55.8 827.8 515.9)" font-size="11.2" font-weight="600" fill="#E2E8F0">Other<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 67</tspan></text>
+</g>
+<g class="node" data-id="WIN|Service" data-label="Windows · Service" data-cnt="305">
+<circle cx="697.6" cy="500.7" r="15.4" fill="#38BDF8" opacity="0.14"/>
+<circle cx="697.6" cy="500.7" r="11.4" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="697.6" cy="500.7" r="4.8" fill="#38BDF8"/>
+<line x1="700.4" y1="486.5" x2="704.0" y2="468.3" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="704.8" y="464.4" text-anchor="start" dominant-baseline="middle" transform="rotate(-78.8 704.8 464.4)" font-size="11.2" font-weight="600" fill="#E2E8F0">Service<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 305</tspan></text>
+</g>
+<g class="node" data-id="WIN|Streaming" data-label="Windows · Streaming" data-cnt="258">
+<circle cx="726.6" cy="507.9" r="14.9" fill="#38BDF8" opacity="0.14"/>
+<circle cx="726.6" cy="507.9" r="10.9" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="726.6" cy="507.9" r="4.6" fill="#38BDF8"/>
+<line x1="730.6" y1="494.6" x2="736.2" y2="476.4" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="737.3" y="472.5" text-anchor="start" dominant-baseline="middle" transform="rotate(-73.1 737.3 472.5)" font-size="11.2" font-weight="600" fill="#E2E8F0">Streaming<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 258</tspan></text>
+</g>
+<g class="node" data-id="WIN|UI" data-label="Windows · UI" data-cnt="835">
+<circle cx="579.1" cy="501.4" r="19.8" fill="#38BDF8" opacity="0.14"/>
+<circle cx="579.1" cy="501.4" r="15.8" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="579.1" cy="501.4" r="6.6" fill="#38BDF8"/>
+<line x1="575.2" y1="483.0" x2="572.3" y2="469.1" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="571.5" y="465.1" text-anchor="end" dominant-baseline="middle" transform="rotate(78.2 571.5 465.1)" font-size="11.2" font-weight="600" fill="#E2E8F0">UI<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 835</tspan></text>
+</g>
+<g class="node" data-id="WIN|ViewModel" data-label="Windows · ViewModel" data-cnt="52">
+<circle cx="852.7" cy="584.7" r="11.5" fill="#38BDF8" opacity="0.14"/>
+<circle cx="852.7" cy="584.7" r="7.5" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="852.7" cy="584.7" r="3.2" fill="#38BDF8"/>
+<line x1="860.2" y1="577.4" x2="876.3" y2="561.7" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="879.2" y="558.9" text-anchor="start" dominant-baseline="middle" transform="rotate(-44.3 879.2 558.9)" font-size="11.2" font-weight="600" fill="#E2E8F0">ViewModel<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 52</tspan></text>
+</g>
+<g class="node" data-id="WIN|VisionEngine" data-label="Windows · VisionEngine" data-cnt="1690">
+<circle cx="550.2" cy="508.9" r="24.0" fill="#38BDF8" opacity="0.14"/>
+<circle cx="550.2" cy="508.9" r="20.0" fill="#0B1324" stroke="#38BDF8" stroke-width="2.2" filter="url(#softGlow)"/>
+<circle cx="550.2" cy="508.9" r="8.4" fill="#38BDF8"/>
+<line x1="543.3" y1="487.0" x2="540.2" y2="477.5" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.4"/>
+<text x="539.0" y="473.7" text-anchor="end" dominant-baseline="middle" transform="rotate(72.4 539.0 473.7)" font-size="11.2" font-weight="600" fill="#E2E8F0">VisionEngine<tspan fill="#38BDF8" font-size="10.0" font-weight="500"> 1,690</tspan></text>
+</g>
+</g>
+<g id="center">
+<circle cx="640.0" cy="792.0" r="66" fill="#070D1A" stroke="#38BDF8" stroke-width="1.6" stroke-opacity="0.55" filter="url(#nodeGlow)"/>
+<circle cx="640.0" cy="792.0" r="58" fill="none" stroke="#A78BFA" stroke-width="1" stroke-opacity="0.4" stroke-dasharray="4 4"/>
+<text x="640.0" y="782.0" text-anchor="middle" fill="#F8FAFC" font-size="15.5" font-weight="800" letter-spacing="1.4">NOVORA</text>
+<text x="640.0" y="799.0" text-anchor="middle" fill="#38BDF8" font-size="11.5" font-weight="700" letter-spacing="2.8">LINK</text>
+<text x="640.0" y="817.0" text-anchor="middle" fill="#94A3B8" font-size="9.5" font-weight="600">0aed54d</text>
+</g>
+</svg>
+  <div class="hud-top">
+    <div class="brand">
+      <h1>NOVORA-LINK</h1>
+      <p>Grafo de Conocimiento · Arquitectura Multiplataforma</p>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span class="val">11,063</span><span class="lbl">NODOS</span></div>
+      <div class="kpi"><span class="val">28,333</span><span class="lbl">ENLACES</span></div>
+      <div class="kpi"><span class="val">443</span><span class="lbl">COMUNIDADES</span></div>
+      <div class="kpi"><span class="val">92%</span><span class="lbl">AST</span></div>
+    </div>
+  </div>
+  <div class="hud-bottom">
+    <div class="legend"><span class="leg"><i style="background:#38BDF8;box-shadow:0 0 8px #38BDF8"></i>Windows <b>5,341</b></span><span class="leg"><i style="background:#34D399;box-shadow:0 0 8px #34D399"></i>Linux <b>2,178</b></span><span class="leg"><i style="background:#A78BFA;box-shadow:0 0 8px #A78BFA"></i>Android <b>765</b></span><span class="leg"><i style="background:#FB923C;box-shadow:0 0 8px #FB923C"></i>Rust <b>533</b></span><span class="leg"><i style="background:#FACC15;box-shadow:0 0 8px #FACC15"></i>CF Relay <b>37</b></span><span class="leg"><i style="background:#E2E8F0;box-shadow:0 0 8px #E2E8F0"></i>Apple <b>12</b></span><span class="leg"><i style="background:#2DD4BF;box-shadow:0 0 8px #2DD4BF"></i>Installer <b>45</b></span><span class="leg"><i style="background:#F472B6;box-shadow:0 0 8px #F472B6"></i>Tests <b>210</b></span><span class="leg"><i style="background:#94A3B8;box-shadow:0 0 8px #94A3B8"></i>Scripts/Config <b>777</b></span></div>
+    <div class="right-meta"><span class="br"><b style="color:#38BDF8">WIN ↔ LNX</b> 288</span><span class="br"><b style="color:#A78BFA">WIN ↔ AND</b> 263</span><span class="br"><b style="color:#F472B6">WIN ↔ TEST</b> 234</span><span class="br"><b style="color:#34D399">LNX ↔ TEST</b> 166</span><span class="wm">graphify · 2026-12-27</span></div>
+  </div>
+  <div id="tip"></div>
+<script>
+  const tip = document.getElementById('tip');
+  const edges = [...document.querySelectorAll('.edge')];
+  const nodes = [...document.querySelectorAll('.node')];
+  nodes.forEach(n => {
+    n.addEventListener('mouseenter', e => {
+      const id = n.dataset.id;
+      const connected = new Set([id]);
+      edges.forEach(ed => {
+        const match = ed.dataset.a === id || ed.dataset.b === id;
+        ed.style.opacity = match ? '0.95' : '0.04';
+        if (match) { connected.add(ed.dataset.a); connected.add(ed.dataset.b); }
+      });
+      nodes.forEach(m => m.style.opacity = connected.has(m.dataset.id) ? '1' : '0.2');
+      tip.innerHTML = `<b>${n.dataset.label}</b><br>${Number(n.dataset.cnt).toLocaleString()} nodos`;
+      tip.style.display = 'block';
+    });
+    n.addEventListener('mousemove', e => {
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top = (e.clientY + 14) + 'px';
+    });
+    n.addEventListener('mouseleave', () => {
+      edges.forEach(ed => ed.style.opacity = '');
+      nodes.forEach(m => m.style.opacity = '');
+      tip.style.display = 'none';
+    });
+  });
+</script>
+</body>
+</html>
