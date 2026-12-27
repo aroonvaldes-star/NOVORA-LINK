@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="novora_background">#0A0E17</color>
+  <color name="novora_surface">#121726</color>
+  <color name="novora_surface_raised">#1A2136</color>
+  <color name="novora_border">#2B3754</color>
+  <color name="novora_text">#FFFFFF</color>
+  <color name="novora_muted">#94A3B8</color>
+  <color name="novora_accent">#304FFE</color>
+  <color name="novora_success">#20D982</color>
+  <color name="novora_error">#FF6670</color>
+  <color name="novora_brand_bar">#0A0E17</color>
+</resources>

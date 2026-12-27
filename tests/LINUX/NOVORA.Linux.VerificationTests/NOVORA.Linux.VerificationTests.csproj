@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NOVORA.Linux.VerificationTests</RootNamespace>
+    <AssemblyName>NOVORA.Linux.VerificationTests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Common/VerificationRunner.cs" Link="Common/VerificationRunner.cs" />
+    <ProjectReference Include="../../../src/LINUX/NOVORA.Linux.csproj" />
+  </ItemGroup>
+</Project>

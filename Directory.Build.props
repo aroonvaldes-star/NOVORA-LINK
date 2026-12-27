@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <_NovoraToolchainDir Condition="'$(HOME)' != ''">$(HOME)/.local/share/novora-toolchain</_NovoraToolchainDir>
+    <_NovoraToolchainDir Condition="'$(_NovoraToolchainDir)' == '' and '$(LocalAppData)' != ''">$(LocalAppData)/novora-toolchain</_NovoraToolchainDir>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and '$(_NovoraToolchainDir)' != '' and Exists('$(_NovoraToolchainDir)/android-sdk')">$(_NovoraToolchainDir)/android-sdk</AndroidSdkDirectory>
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and '$(_NovoraToolchainDir)' != '' and Exists('$(_NovoraToolchainDir)/jdk')">$(_NovoraToolchainDir)/jdk</JavaSdkDirectory>
+  </PropertyGroup>
+</Project>

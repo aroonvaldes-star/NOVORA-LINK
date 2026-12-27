@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NOVORA.Windows.Core.Tests</RootNamespace>
+    <AssemblyName>NOVORA.Windows.Core.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <NovoraWindowsSource>$(MSBuildProjectDirectory)/../../../src/WINDOWS</NovoraWindowsSource>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Common/VerificationRunner.cs" Link="Common/VerificationRunner.cs" />
+
+    <!-- Control, policies & acceleration -->
+    <Compile Include="$(NovoraWindowsSource)/Control/NLAccelerationProfile.cs" Link="WindowsSource/Control/NLAccelerationProfile.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlUsbAutoPolicy.cs" Link="WindowsSource/Control/NLControlUsbAutoPolicy.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlDynamicConnectionPolicy.cs" Link="WindowsSource/Control/NLControlDynamicConnectionPolicy.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlNetworkPolicy.cs" Link="WindowsSource/Control/NLControlNetworkPolicy.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlMobileData.cs" Link="WindowsSource/Control/NLControlMobileData.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlCapturePolicy.cs" Link="WindowsSource/Control/NLControlCapturePolicy.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlPointerGeometry.cs" Link="WindowsSource/Control/NLControlPointerGeometry.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlVideoSize.cs" Link="WindowsSource/Control/NLControlVideoSize.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlLanInvitation.cs" Link="WindowsSource/Control/NLControlLanInvitation.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlWebSocketStream.cs" Link="WindowsSource/Control/NLControlWebSocketStream.cs" />
+
+    <!-- File protocol V2 & storage -->
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileStorage.cs" Link="WindowsSource/Control/NLControlFileStorage.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileProtocolV1.cs" Link="WindowsSource/Control/NLControlFileProtocolV1.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileProtocolPolicy.cs" Link="WindowsSource/Control/NLControlFileProtocolPolicy.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileProtocolV2.cs" Link="WindowsSource/Control/NLControlFileProtocolV2.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileStorageV2.cs" Link="WindowsSource/Control/NLControlFileStorageV2.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileTransferLease.cs" Link="WindowsSource/Control/NLControlFileTransferLease.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileLeaseCoordinatorV2.cs" Link="WindowsSource/Control/NLControlFileLeaseCoordinatorV2.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Control/NLControlFileTransferV2.cs" Link="WindowsSource/Control/NLControlFileTransferV2.cs" />
+
+    <!-- ExInEngine core & HID protocol -->
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInButtons.cs" Link="WindowsSource/ExInEngine/ExInButtons.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInState.cs" Link="WindowsSource/ExInEngine/ExInState.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInGameTriggerSensitivity.cs" Link="WindowsSource/ExInEngine/ExInGameTriggerSensitivity.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInGameStickSensitivity.cs" Link="WindowsSource/ExInEngine/ExInGameStickSensitivity.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInDescriptor.cs" Link="WindowsSource/ExInEngine/ExInDescriptor.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInReport.cs" Link="WindowsSource/ExInEngine/ExInReport.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInMouseDescriptor.cs" Link="WindowsSource/ExInEngine/ExInMouseDescriptor.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInMouseReport.cs" Link="WindowsSource/ExInEngine/ExInMouseReport.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInCalibrationProfile.cs" Link="WindowsSource/ExInEngine/ExInCalibrationProfile.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInPointerSensitivity.cs" Link="WindowsSource/ExInEngine/ExInPointerSensitivity.cs" />
+    <Compile Include="$(NovoraWindowsSource)/ExInEngine/ExInPointerTranslator.cs" Link="WindowsSource/ExInEngine/ExInPointerTranslator.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Integration/ExInHidProtocol.cs" Link="WindowsSource/Integration/ExInHidProtocol.cs" />
+
+    <!-- LinkEngine policies & relay protocol -->
+    <Compile Include="../../../src/LINUX/LinkEngine/LinuxLinkShared.cs" Link="WindowsSource/LinkEngine/LinuxLinkShared.cs" />
+    <Compile Include="$(NovoraWindowsSource)/LinkEngine/Network/LERelayPolicyProtocol.cs" Link="WindowsSource/LinkEngine/Network/LERelayPolicyProtocol.cs" />
+    <Compile Include="$(NovoraWindowsSource)/LinkEngine/Network/LERelayPolicySession.cs" Link="WindowsSource/LinkEngine/Network/LERelayPolicySession.cs" />
+    <Compile Include="$(NovoraWindowsSource)/LinkEngine/Recovery/LERecoveryPolicy.cs" Link="WindowsSource/LinkEngine/Recovery/LERecoveryPolicy.cs" />
+    <Compile Include="$(NovoraWindowsSource)/LinkEngine/Metrics/LESpeedTestServer.cs" Link="WindowsSource/LinkEngine/Metrics/LESpeedTestServer.cs" />
+    <Compile Include="$(NovoraWindowsSource)/LinkEngine/Metrics/LESessionMeasurements.cs" Link="WindowsSource/LinkEngine/Metrics/LESessionMeasurements.cs" />
+
+    <!-- VisionEngine protocol, budget, acceleration & models -->
+    <Compile Include="$(NovoraWindowsSource)/VisionEngine/Protocol/VEProtocolBinary.cs" Link="WindowsSource/VisionEngine/Protocol/VEProtocolBinary.cs" />
+    <Compile Include="$(NovoraWindowsSource)/VisionEngine/Protocol/VEProtocolCodec.cs" Link="WindowsSource/VisionEngine/Protocol/VEProtocolCodec.cs" />
+    <Compile Include="$(NovoraWindowsSource)/VisionEngine/Video/VEMediaPacketBudget.cs" Link="WindowsSource/VisionEngine/Video/VEMediaPacketBudget.cs" />
+    <Compile Include="$(NovoraWindowsSource)/VisionEngine/Video/VEAccelerationCapabilities.cs" Link="WindowsSource/VisionEngine/Video/VEAccelerationCapabilities.cs" />
+    <Compile Include="$(NovoraWindowsSource)/VisionEngine/Video/VEAccelerationState.cs" Link="WindowsSource/VisionEngine/Video/VEAccelerationState.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Model/NLModelCompatibilityLevelDevice.cs" Link="WindowsSource/Model/NLModelCompatibilityLevelDevice.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Model/NLModelCompatibilityProfileDevice.cs" Link="WindowsSource/Model/NLModelCompatibilityProfileDevice.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Streaming/NLStreamingService.cs" Link="WindowsSource/Streaming/NLStreamingService.cs" />
+
+    <!-- Shared localization & release version -->
+    <Compile Include="$(NovoraWindowsSource)/Service/NLLocalization.cs" Link="WindowsSource/Service/NLLocalization.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Service/NLServiceReleaseVersion.cs" Link="WindowsSource/Service/NLServiceReleaseVersion.cs" />
+    <Compile Include="$(NovoraWindowsSource)/Service/NLServiceUpdate.cs" Link="WindowsSource/Service/NLServiceUpdate.cs" />
+  </ItemGroup>
+</Project>

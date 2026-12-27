@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NOVORA.Installer</RootNamespace>
+    <AssemblyName>NOVORA-Installer</AssemblyName>
+    <ApplicationIcon>../LINUX/Assets/novora.ico</ApplicationIcon>
+    <Version>1.4.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="../LINUX/Assets/novora.ico" Link="Assets/novora.ico" />
+    <AvaloniaResource Include="../LINUX/Assets/Emblema NOVORA blanco sobre fondo transparente.png" Link="Assets/emblem-white.png" />
+    <AvaloniaResource Include="../LINUX/Assets/NOVORA-LINK en blanco sobre transparencia.png" Link="Assets/novora-link-white.png" />
+    <AvaloniaResource Include="../LINUX/Assets/NOVORA-LINK CONTROL en blanco sobre transparencia.png" Link="Assets/link-control-white.png" />
+    <AvaloniaResource Include="../../Legal/NLLegalEULA.txt" Link="Assets/NLLegalEULA.txt" />
+  </ItemGroup>
+</Project>

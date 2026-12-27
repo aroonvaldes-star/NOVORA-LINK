@@ -1,0 +1,349 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Arquitectura de NOVORA-LINK y LINK Control",
+    "locale": "es",
+    "output": ".archify/architecture-novora-link-20261127-212900/novora-link.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/aroonvaldes-star/NOVORA-LINK.git",
+      "provider": "github",
+      "link_mode": "local-only",
+      "revision": "b2dce1881aabd12177c2bcaf3906964649b8d412"
+    }
+  },
+  "components": [
+    {
+      "id": "app_entry",
+      "type": "frontend",
+      "label": "NLApplicationApp",
+      "sublabel": "Arranque WPF",
+      "pos": [40, 200],
+      "size": [140, 62],
+      "sources": [
+        {
+          "path": "src/WINDOWS/Application/NLApplicationApp.xaml.cs",
+          "line": 7,
+          "end_line": 95,
+          "label": "OnStartup y NLUIWindowMain"
+        }
+      ]
+    },
+    {
+      "id": "main_window",
+      "type": "frontend",
+      "label": "NLUIWindowMain",
+      "sublabel": "Orquestador PC",
+      "pos": [290, 200],
+      "size": [145, 62],
+      "sources": [
+        {
+          "path": "src/WINDOWS/UI/NLUIWindowMain.xaml.cs",
+          "line": 34,
+          "end_line": 100,
+          "label": "Inicialización y estado principal"
+        }
+      ]
+    },
+    {
+      "id": "adb_service",
+      "type": "backend",
+      "label": "NLServiceADB",
+      "sublabel": "Puente ADB",
+      "pos": [290, 40],
+      "size": [145, 62],
+      "sources": [
+        {
+          "path": "src/WINDOWS/Service/NLServiceADB.cs",
+          "line": 16,
+          "end_line": 77,
+          "label": "GetDevicesAsync y servidor ADB"
+        }
+      ]
+    },
+    {
+      "id": "exin_engine",
+      "type": "backend",
+      "label": "ExInCoreEngine",
+      "sublabel": "Gamepad e Input",
+      "pos": [290, 360],
+      "size": [145, 62],
+      "sources": [
+        {
+          "path": "src/WINDOWS/ExInEngine/ExInCoreEngine.cs",
+          "line": 8,
+          "end_line": 55,
+          "label": "ExInManager y ciclo de vida"
+        },
+        {
+          "path": "src/WINDOWS/UI/NLUIWindowMainVisionEngine.cs",
+          "line": 23,
+          "end_line": 27,
+          "label": "Instancia en NLUIWindowMain"
+        }
+      ]
+    },
+    {
+      "id": "vision_engine",
+      "type": "backend",
+      "label": "VECoreEngine",
+      "sublabel": "VisionEngine PC",
+      "pos": [560, 40],
+      "size": [150, 62],
+      "sources": [
+        {
+          "path": "src/WINDOWS/VisionEngine/Core/VECoreEngine.cs",
+          "line": 19,
+          "end_line": 56,
+          "label": "VECoreRuntime y renderizado"
+        },
+        {
+          "path": "src/WINDOWS/UI/NLUIWindowMainVisionEngine.cs",
+          "line": 21,
+          "end_line": 31,
+          "label": "Integración en NLUIWindowMain"
+        }
+      ]
+    },
+    {
+      "id": "trust_server",
+      "type": "security",
+      "label": "NLControlTrustServer",
+      "sublabel": "Control TLS :27215",
+      "pos": [560, 200],
+      "size": [150, 62],
+      "sources": [
+        {
+          "path": "src/WINDOWS/Control/NLControlTrustServer.cs",
+          "line": 12,
+          "end_line": 79,
+          "label": "Servidor TLS y sesión emparejada"
+        },
+        {
+          "path": "src/WINDOWS/UI/NLUIWindowMainAndroidControl.cs",
+          "line": 15,
+          "end_line": 20,
+          "label": "Canales USB y LAN en UI"
+        }
+      ]
+    },
+    {
+      "id": "link_engine",
+      "type": "backend",
+      "label": "LERuntimeManager",
+      "sublabel": "LinkEngine PC",
+      "pos": [560, 360],
+      "size": [150, 62],
+      "sources": [
+        {
+          "path": "src/WINDOWS/LinkEngine/Runtime/LERuntimeManager.cs",
+          "line": 31,
+          "end_line": 85,
+          "label": "Sesión y recuperación LinkEngine"
+        },
+        {
+          "path": "src/WINDOWS/UI/NLUIWindowMainLinkEngine.cs",
+          "line": 10,
+          "end_line": 34,
+          "label": "InitializeLinkEngineRuntimeLE"
+        }
+      ]
+    },
+    {
+      "id": "android_video",
+      "type": "backend",
+      "label": "NLAndroidVideoService",
+      "sublabel": "MediaProjection",
+      "pos": [845, 40],
+      "size": [155, 62],
+      "sources": [
+        {
+          "path": "src/ANDROID/AndroidVideo/NLAndroidVideoService.cs",
+          "line": 19,
+          "end_line": 66,
+          "label": "Captura de pantalla y audio"
+        }
+      ]
+    },
+    {
+      "id": "android_control",
+      "type": "security",
+      "label": "NLAndroidServiceControl",
+      "sublabel": "Sesión Android",
+      "pos": [845, 200],
+      "size": [155, 62],
+      "sources": [
+        {
+          "path": "src/ANDROID/AndroidService/NLAndroidServiceControl.cs",
+          "line": 16,
+          "end_line": 89,
+          "label": "ControlService y pares confiables"
+        }
+      ]
+    },
+    {
+      "id": "android_vpn",
+      "type": "backend",
+      "label": "NLAndroidVpnService",
+      "sublabel": "Túnel VpnService",
+      "pos": [845, 360],
+      "size": [155, 62],
+      "sources": [
+        {
+          "path": "src/ANDROID/AndroidVpn/NLAndroidVpnService.cs",
+          "line": 21,
+          "end_line": 72,
+          "label": "Túnel de red USB/LAN"
+        }
+      ]
+    },
+    {
+      "id": "android_ui",
+      "type": "frontend",
+      "label": "NLAndroidUIActivity",
+      "sublabel": "UI LINK Control",
+      "pos": [1100, 200],
+      "size": [145, 62],
+      "sources": [
+        {
+          "path": "src/ANDROID/AndroidUI/NLAndroidUIActivity.cs",
+          "line": 18,
+          "end_line": 136,
+          "label": "MainActivity de LINK Control"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "NOVORA-LINK Desktop (src/WINDOWS)",
+      "wraps": [
+        "app_entry",
+        "main_window",
+        "adb_service",
+        "exin_engine",
+        "vision_engine",
+        "trust_server",
+        "link_engine"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "LINK Control Android (src/ANDROID)",
+      "wraps": [
+        "android_video",
+        "android_control",
+        "android_vpn",
+        "android_ui"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "startup-to-main",
+      "from": "app_entry",
+      "to": "main_window",
+      "label": "crea",
+      "variant": "emphasis"
+    },
+    {
+      "id": "main-to-adb",
+      "from": "main_window",
+      "to": "adb_service",
+      "label": "consulta ADB"
+    },
+    {
+      "id": "main-to-exin",
+      "from": "main_window",
+      "to": "exin_engine",
+      "label": "inicia mando"
+    },
+    {
+      "id": "main-to-vision",
+      "from": "main_window",
+      "to": "vision_engine",
+      "label": "gestiona video"
+    },
+    {
+      "id": "main-to-trust",
+      "from": "main_window",
+      "to": "trust_server",
+      "label": "abre canal",
+      "variant": "security"
+    },
+    {
+      "id": "main-to-link",
+      "from": "main_window",
+      "to": "link_engine",
+      "label": "inicia red"
+    },
+    {
+      "id": "video-stream",
+      "from": "android_video",
+      "to": "vision_engine",
+      "label": "video/audio",
+      "variant": "emphasis"
+    },
+    {
+      "id": "tls-session",
+      "from": "trust_server",
+      "to": "android_control",
+      "label": "TLS USB/LAN",
+      "variant": "security"
+    },
+    {
+      "id": "vpn-tunnel",
+      "from": "link_engine",
+      "to": "android_vpn",
+      "label": "túnel VPN",
+      "variant": "emphasis"
+    },
+    {
+      "id": "android-ui-bind",
+      "from": "android_ui",
+      "to": "android_control",
+      "label": "enlaza servicio"
+    },
+    {
+      "id": "android-ctrl-video",
+      "from": "android_control",
+      "to": "android_video",
+      "label": "activa captura"
+    },
+    {
+      "id": "android-ctrl-vpn",
+      "from": "android_control",
+      "to": "android_vpn",
+      "label": "activa VPN"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Puntos de entrada",
+      "items": [
+        "PC (Windows): NLApplicationApp.OnStartup valida instancia única y abre NLUIWindowMain",
+        "Android (LINK Control): NLAndroidUIActivity enlaza con NLAndroidServiceControl"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Motores principales",
+      "items": [
+        "VisionEngine: NLAndroidVideoService (MediaProjection/Audio) hacia VECoreEngine",
+        "LinkEngine: LERuntimeManager coordina el túnel de red con NLAndroidVpnService",
+        "ExInEngine: ExInCoreEngine y ExInManager gestionan mandos y perfiles de entrada"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Canal de control y confianza",
+      "items": [
+        "NLControlTrustServer escucha en TLS con certificados fijados sobre USB reverse o LAN (:27215)",
+        "NLServiceADB centraliza detección de dispositivos y comandos ADB"
+      ]
+    }
+  ]
+}

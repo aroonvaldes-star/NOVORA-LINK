@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NOVORA.Windows.Desktop.Tests</RootNamespace>
+    <AssemblyName>NOVORA.Windows.Desktop.Tests</AssemblyName>
+    <EnableWindowsTargeting Condition="'$(OS)' != 'Windows_NT'">true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Common/VerificationRunner.cs" Link="Common/VerificationRunner.cs" />
+    <ProjectReference Include="../../../src/WINDOWS/NLProjectDesktop.csproj" />
+  </ItemGroup>
+</Project>

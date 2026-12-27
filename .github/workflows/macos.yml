@@ -1,0 +1,81 @@
+name: NOVORA macOS
+'on':
+  push:
+    paths:
+      - 'src/APPLE/**'
+      - 'src/LINUX/**'
+      - 'src/WINDOWS/**'
+      - 'tests/APPLE/**'
+      - 'tests/Common/**'
+      - 'scripts/packaging/build-macos.sh'
+      - '.github/workflows/macos.yml'
+  pull_request:
+    paths:
+      - 'src/APPLE/**'
+      - 'src/LINUX/**'
+      - 'src/WINDOWS/**'
+      - 'tests/APPLE/**'
+      - 'tests/Common/**'
+      - 'scripts/packaging/build-macos.sh'
+      - '.github/workflows/macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Setup Rust stable (arm64 + x64)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          target: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Test LinkEngine relay on macOS
+        run: cargo test --manifest-path src/LINUX/LinkRelay/Cargo.toml --locked
+
+      - name: Install runtime dependencies (SDL3, FFmpeg, ADB)
+        run: brew install sdl3 ffmpeg android-platform-tools
+
+      - name: Build NOVORA-LINK macOS
+        run: dotnet build src/APPLE/NOVORA.Apple.csproj -c Release --verbosity quiet
+
+      - name: Run macOS verification and native smoke tests
+        env:
+          SDL_VIDEO_DRIVER: dummy
+          SDL_AUDIO_DRIVER: dummy
+          NOVORA_SDL_RENDERER: software
+        run: dotnet run --project tests/APPLE/NOVORA.Apple.VerificationTests/NOVORA.Apple.VerificationTests.csproj -c Release --verbosity quiet
+
+      - name: Package macOS installers (Apple Silicon + Intel)
+        run: |
+          chmod +x scripts/packaging/build-macos.sh
+          ./scripts/packaging/build-macos.sh --version 1.4.0 --arch osx-arm64
+          ./scripts/packaging/build-macos.sh --version 1.4.0 --arch osx-x64
+
+      - name: Upload macOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: novora-link-macos-ci
+          path: |
+            artifacts/installers/NOVORA-LINK-*-macOS-*.zip
+            artifacts/installers/NOVORA-LINK-*-macOS-*.zip.sha256
+            artifacts/installers/NOVORA-LINK-*-macOS-*.dmg
+            artifacts/installers/NOVORA-LINK-*-macOS-*.dmg.sha256

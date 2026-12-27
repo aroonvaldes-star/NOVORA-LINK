@@ -1,0 +1,260 @@
+name: NOVORA Multi-Platform Release (Windows, Linux, macOS, Android)
+
+on:
+  push:
+    tags:
+      - 'v*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión Desktop (ej. 1.4.0)'
+        required: true
+        default: '1.4.0'
+        type: string
+      android_version:
+        description: 'Versión Android (ej. 1.4.128)'
+        required: true
+        default: '1.4.128'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  # ============================================================================
+  # 1. Android: LINK Control APK
+  # ============================================================================
+  build-android:
+    name: Build Android Companion (LINK Control)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 (con workload Android)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Android workload
+        run: dotnet workload install android
+
+      - name: Build Android APK
+        run: |
+          chmod +x scripts/packaging/build-android.sh
+          ./scripts/packaging/build-android.sh --version "${{ inputs.android_version || '1.4.128' }}"
+
+      - name: Upload Android Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: |
+            artifacts/android-release/LinkControl.apk
+            artifacts/android-release/NLAndroidRelease.json
+            artifacts/installers/LinkControl-*.apk
+            artifacts/installers/LinkControl-*.apk.sha256
+
+  # ============================================================================
+  # 2. Windows: Inno Setup Unified Installer (.exe)
+  # ============================================================================
+  build-windows:
+    name: Build Windows Installer (.exe)
+    needs: build-android
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Setup Rust stable
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: Build NovoraRelay native
+        shell: pwsh
+        run: |
+          cargo build --release --locked --manifest-path src/WINDOWS/LinkEngine/Network/Native/NovoraRelay/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'NovoraRelay build failed.' }
+          Copy-Item -Path 'src/WINDOWS/LinkEngine/Network/Native/NovoraRelay/target/release/novora-linkengine-relay.exe' -Destination 'src/WINDOWS/Tools/LinkEngine/LENetworkRelay.exe' -Force
+
+      - name: Ensure Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}/Inno Setup */ISCC.exe" -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+              choco install innosetup --yes --no-progress
+          }
+
+      - name: Download Android Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: android-release
+          path: artifacts/android-release
+
+      - name: Build Windows and Inno Setup Installer
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version || '1.4.0' }}"
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $ver = $env:GITHUB_REF_NAME.Substring(1) }
+          ./scripts/packaging/build-windows.ps1 -Version $ver
+
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: |
+            artifacts/installers/NOVORA-Setup-*.exe
+            artifacts/installers/NOVORA-Setup-*.exe.sha256
+
+  # ============================================================================
+  # 3. Linux: .deb, .tar.gz, installer.sh
+  # ============================================================================
+  build-linux:
+    name: Build Linux Packages (.deb, .tar.gz, .sh)
+    needs: build-android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Setup Rust stable
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: Install dependencies (FFmpeg, SDL3, X11)
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg cmake ninja-build build-essential \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxss-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+            libegl1-mesa-dev libgl1-mesa-dev libgbm-dev libdrm-dev libpulse-dev libasound2-dev
+
+      - name: Build LinkRelay native
+        run: cargo build --release --locked --manifest-path src/LINUX/LinkRelay/Cargo.toml
+
+      - name: Download Android Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: android-release
+          path: artifacts/android-release
+
+      - name: Build Linux Packages
+        run: |
+          chmod +x scripts/packaging/build-linux.sh scripts/packaging/make_deb.py
+          VER="${{ inputs.version || '1.4.0' }}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then VER="${GITHUB_REF_NAME#v}"; fi
+          ./scripts/packaging/build-linux.sh --version "${VER}"
+
+      - name: Upload Linux Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-installers
+          path: |
+            artifacts/installers/NOVORA-LINK-*-linux-x64.tar.gz
+            artifacts/installers/NOVORA-LINK-*-linux-x64.tar.gz.sha256
+            artifacts/installers/NOVORA-LINK-*-linux-x64-installer.sh
+            artifacts/installers/NOVORA-LINK-*-linux-x64-installer.sh.sha256
+            artifacts/installers/novora-link_*_amd64.deb
+            artifacts/installers/novora-link_*_amd64.deb.sha256
+
+  # ============================================================================
+  # 4. macOS: .app Bundle and .dmg/.zip (Apple Silicon + Intel)
+  # ============================================================================
+  build-macos:
+    name: Build macOS Packages (.app, .dmg, .zip)
+    needs: build-android
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Setup Rust stable (arm64 + x64)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          target: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Install SDL3 via Homebrew
+        run: brew install sdl3
+
+      - name: Download Android Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: android-release
+          path: artifacts/android-release
+
+      - name: Build macOS Packages (arm64 + x64)
+        run: |
+          chmod +x scripts/packaging/build-macos.sh
+          VER="${{ inputs.version || '1.4.0' }}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then VER="${GITHUB_REF_NAME#v}"; fi
+          ./scripts/packaging/build-macos.sh --version "${VER}" --arch "osx-arm64"
+          ./scripts/packaging/build-macos.sh --version "${VER}" --arch "osx-x64"
+
+      - name: Upload macOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: |
+            artifacts/installers/NOVORA-LINK-*-macOS-*.zip
+            artifacts/installers/NOVORA-LINK-*-macOS-*.zip.sha256
+            artifacts/installers/NOVORA-LINK-*-macOS-*.dmg
+            artifacts/installers/NOVORA-LINK-*-macOS-*.dmg.sha256
+
+  # ============================================================================
+  # 5. Publicación Consolidada en GitHub Releases
+  # ============================================================================
+  publish-release:
+    name: Publish Multi-Platform Release
+    needs: [build-android, build-windows, build-linux, build-macos]
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download all installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-installers
+
+      - name: Consolidate packages and generate SHA256SUMS
+        run: |
+          mkdir -p release-dist
+          find all-installers -type f \( -name "*.exe" -o -name "*.deb" -o -name "*.tar.gz" -o -name "*.sh" -o -name "*.dmg" -o -name "*.zip" -o -name "*.apk" \) -exec cp {} release-dist/ \;
+          cd release-dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name || format('v{0}', inputs.version) }}
+          name: NOVORA-LINK ${{ github.ref_name || format('v{0}', inputs.version) }} Multi-Platform
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          files: release-dist/*
