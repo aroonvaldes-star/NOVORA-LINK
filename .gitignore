@@ -188,3 +188,6 @@ src/NOVORA.Android.zip
 !Cargo.lock
 !Documentation/**
 !Tool/**
+
+# Historical LINK Control APK releases
+!releases/*.apk

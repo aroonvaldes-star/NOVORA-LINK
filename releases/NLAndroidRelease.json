@@ -1,0 +1,10 @@
+{
+  "SchemaVersion": 1,
+  "PackageId": "com.linkcontrol.novora",
+  "VersionCode": 139,
+  "VersionName": "1.4.139",
+  "MinSdk": 30,
+  "ControlProtocol": 1,
+  "PcSeries": "1.4",
+  "Sha256": "0EDD4F5EA645FE0B0D57D18A6201CBED29FA164FFE0CF5289892A8CA73D7BB19"
+}
