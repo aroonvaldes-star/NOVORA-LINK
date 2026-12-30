@@ -102,6 +102,8 @@ public sealed class InstallerWindow : Window
     private readonly TextBlock _progressPct;
     private readonly TextBlock _logText;
     private readonly TextBlock _doneSummary;
+    private Border _doneBannerBorder = null!;
+    private TextBlock _doneBannerTitle = null!;
     private readonly TextBlock _adbStatusText;
     private readonly Border _adbResultBorder;
     private readonly StackPanel _versionsListPanel;
@@ -112,11 +114,20 @@ public sealed class InstallerWindow : Window
 
     public InstallerWindow()
     {
-        _hostPlatform = OperatingSystem.IsWindows() ? "windows" : "linux";
+        _hostPlatform = OperatingSystem.IsWindows()
+            ? "windows"
+            : OperatingSystem.IsMacOS()
+                ? "macos"
+                : "linux";
         _versions = BuildVersionCatalog(_hostPlatform);
         _selectedVersion = _versions[0];
 
-        var osTitle = _hostPlatform == "windows" ? "Windows x64" : "Linux x64";
+        var osTitle = _hostPlatform switch
+        {
+            "windows" => "Windows x64",
+            "macos" => "macOS",
+            _ => "Linux x64"
+        };
         Title = $"Instalador de NOVORA-LINK — {osTitle}";
         Width = 960;
         Height = 760;
@@ -188,6 +199,12 @@ public sealed class InstallerWindow : Window
         _chkNetRules = MakeCheck(netRuleName, true, true);
         _chkAdbPush = MakeCheck("Instalar LINK Control automáticamente en el teléfono conectado por USB (ADB)", true, true);
         _chkShortcut = MakeCheck("Crear acceso directo en el escritorio y menú de aplicaciones", true, true);
+        _chkApk.IsCheckedChanged += (_, _) =>
+        {
+            var apkEnabled = _chkApk.IsChecked == true;
+            _chkAdbPush.IsEnabled = apkEnabled;
+            if (!apkEnabled) _chkAdbPush.IsChecked = false;
+        };
 
         var defaultPath = _hostPlatform == "windows"
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NOVORA")
@@ -904,29 +921,38 @@ public sealed class InstallerWindow : Window
         };
         finishCloseBtn.Click += (_, _) => Close();
 
+        _doneBannerTitle = new TextBlock
+        {
+            Text = "✓ ¡Instalación de NOVORA-LINK completada!",
+            Foreground = TextEmerald,
+            FontWeight = FontWeight.Bold,
+            FontSize = 14
+        };
+        _doneBannerBorder = new Border
+        {
+            Background = BgEmerald,
+            BorderBrush = BorderEmerald,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10),
+            Child = new StackPanel
+            {
+                Spacing = 3,
+                Children =
+                {
+                    _doneBannerTitle,
+                    _doneSummary
+                }
+            }
+        };
+
         return new StackPanel
         {
             IsVisible = false,
             Spacing = 12,
             Children =
             {
-                new Border
-                {
-                    Background = BgEmerald,
-                    BorderBrush = BorderEmerald,
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(12, 10),
-                    Child = new StackPanel
-                    {
-                        Spacing = 3,
-                        Children =
-                        {
-                            new TextBlock { Text = "✓ ¡Instalación de NOVORA-LINK completada!", Foreground = TextEmerald, FontWeight = FontWeight.Bold, FontSize = 14 },
-                            _doneSummary
-                        }
-                    }
-                },
+                _doneBannerBorder,
                 _adbResultBorder,
                 new StackPanel
                 {
@@ -941,7 +967,12 @@ public sealed class InstallerWindow : Window
     private void ApplyVersionSelection(VersionEntry v)
     {
         _selectedVersion = v;
-        var osTag = _hostPlatform == "windows" ? "Windows x64" : "Linux x64";
+        var osTag = _hostPlatform switch
+        {
+            "windows" => "Windows x64",
+            "macos" => "macOS",
+            _ => "Linux x64"
+        };
         _badgeText.Text = $"{osTag} · {v.Channel}";
         _subText.Text = $"{v.VersionTag} + {v.AndroidVersion}";
         _selectedVersionSummaryText.Text = $"{v.VersionTag}  ({v.Channel})  —  {v.AndroidVersion}";
@@ -1076,7 +1107,12 @@ public sealed class InstallerWindow : Window
     private static string? FindPayloadDir(string platform)
     {
         var baseDir = AppContext.BaseDirectory;
-        var subdir = platform == "windows" ? "win-x64" : "linux-x64";
+        var subdir = platform switch
+        {
+            "windows" => "win-x64",
+            "macos" => "osx-arm64",
+            _ => "linux-x64"
+        };
         var candidates = new[]
         {
             Path.Combine(baseDir, "payload", subdir),
@@ -1097,9 +1133,14 @@ public sealed class InstallerWindow : Window
 
         var destDir = _destBox.Text?.Trim() ?? "";
         var platform = _hostPlatform;
-        var installApk = _chkAdbPush.IsChecked == true;
+        var includeApk = _chkApk.IsChecked == true;
+        var applyNetRules = _chkNetRules.IsChecked == true;
+        var installApk = includeApk && _chkAdbPush.IsChecked == true;
         var makeShortcut = _chkShortcut.IsChecked == true;
         var chosenVersion = _selectedVersion;
+
+        var payloadCopied = false;
+        string? installError = null;
 
         await Task.Run(async () =>
         {
@@ -1116,11 +1157,18 @@ public sealed class InstallerWindow : Window
                 if (srcDir != null && Directory.Exists(srcDir))
                 {
                     AppendLog($"Copiando binarios ({chosenVersion.VersionTag}) desde: {srcDir}");
-                    CopyDirectory(srcDir, destDir);
+                    var copiedCount = CopyDirectory(srcDir, destDir);
+                    payloadCopied = copiedCount > 0;
+                    if (!payloadCopied)
+                    {
+                        installError = $"El directorio de payload existe ({srcDir}), pero no contiene binarios instalables.";
+                        AppendLog("ERROR: " + installError);
+                    }
                 }
                 else
                 {
-                    AppendLog("Configurando árbol de directorios de NOVORA-LINK…");
+                    installError = $"No se encontraron los binarios de instalación (payload) para la plataforma '{platform}'. Verifica que el paquete del instalador esté completo.";
+                    AppendLog("ERROR: " + installError);
                     Directory.CreateDirectory(Path.Combine(destDir, "Android"));
                     Directory.CreateDirectory(Path.Combine(destDir, "Legal"));
                     Directory.CreateDirectory(Path.Combine(destDir, "Tools", "LinkEngine"));
@@ -1135,56 +1183,183 @@ public sealed class InstallerWindow : Window
                 await Task.Delay(200);
 
                 var apkPath = Path.Combine(destDir, "Android", "LinkControl.apk");
-                if (File.Exists(apkPath))
+                if (!includeApk)
+                {
+                    AppendLog("Compañero Android (LINK Control APK) omitido por selección del usuario.");
+                }
+                else if (File.Exists(apkPath))
                 {
                     AppendLog($"Compañero Android ({chosenVersion.AndroidVersion}) listo: {apkPath}");
                 }
 
-                if (OperatingSystem.IsLinux())
+                if (payloadCopied)
                 {
-                    var mainBin = Path.Combine(destDir, "NOVORA-LINK.Linux");
-                    var shBin = Path.Combine(destDir, "novora-link.sh");
-                    if (File.Exists(mainBin))
+                    if (OperatingSystem.IsLinux())
                     {
-                        _lastInstalledExe = mainBin;
-                        RunSilent("chmod", $"+x \"{mainBin}\"");
-                    }
-                    if (File.Exists(shBin)) RunSilent("chmod", $"+x \"{shBin}\"");
+                        var mainBin = Path.Combine(destDir, "NOVORA-LINK.Linux");
+                        var shBin = Path.Combine(destDir, "novora-link.sh");
+                        if (File.Exists(mainBin))
+                        {
+                            _lastInstalledExe = mainBin;
+                            RunSilent("chmod", $"+x \"{mainBin}\"");
+                        }
+                        if (File.Exists(shBin)) RunSilent("chmod", $"+x \"{shBin}\"");
 
-                    if (makeShortcut)
+                        if (makeShortcut)
+                        {
+                            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                            var appsDir = Path.Combine(home, ".local", "share", "applications");
+                            Directory.CreateDirectory(appsDir);
+                            var targetExec = File.Exists(shBin) ? shBin : mainBin;
+                            var desktopPath = Path.Combine(appsDir, "novora-link.desktop");
+                            File.WriteAllText(desktopPath,
+                                $"[Desktop Entry]\nName=NOVORA-LINK ({chosenVersion.VersionTag})\nComment=Conecta tu teléfono Android y PC\nExec=\"{targetExec}\"\nIcon={Path.Combine(destDir, "Assets", "novora.ico")}\nTerminal=false\nType=Application\nCategories=Utility;\n");
+                            AppendLog($"Lanzador creado: {desktopPath}");
+                        }
+                        else
+                        {
+                            AppendLog("Creación de acceso directo omitida por el usuario.");
+                        }
+
+                        if (applyNetRules)
+                        {
+                            AppendLog("Reglas de red/USB Linux (99-novora-android.rules · 27215/TCP, 27216/UDP): aplica con permisos de superusuario si usas firewall o udev estricto.");
+                        }
+                        else
+                        {
+                            AppendLog("Configuración de reglas de red/USB omitida por el usuario.");
+                        }
+                    }
+                    else if (OperatingSystem.IsWindows())
                     {
-                        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                        var appsDir = Path.Combine(home, ".local", "share", "applications");
-                        Directory.CreateDirectory(appsDir);
-                        var targetExec = File.Exists(shBin) ? shBin : mainBin;
-                        var desktopPath = Path.Combine(appsDir, "novora-link.desktop");
-                        File.WriteAllText(desktopPath,
-                            $"[Desktop Entry]\nName=NOVORA-LINK ({chosenVersion.VersionTag})\nComment=Conecta tu teléfono Android y PC\nExec=\"{targetExec}\"\nIcon={Path.Combine(destDir, "Assets", "novora.ico")}\nTerminal=false\nType=Application\nCategories=Utility;\n");
-                        AppendLog($"Lanzador creado: {desktopPath}");
+                        var winExe = Path.Combine(destDir, "NOVORA-LINK.exe");
+                        if (File.Exists(winExe)) _lastInstalledExe = winExe;
+                        AppendLog("Binarios de Windows (win-x64) instalados.");
+
+                        if (makeShortcut)
+                        {
+                            if (File.Exists(winExe))
+                            {
+                                var desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                                var lnkPath = Path.Combine(desktopDir, "NOVORA-LINK.lnk");
+                                var iconPath = Path.Combine(destDir, "Assets", "novora.ico");
+                                var psCmd =
+                                    $"$ws = New-Object -ComObject WScript.Shell; " +
+                                    $"$s = $ws.CreateShortcut({PsQuote(lnkPath)}); " +
+                                    $"$s.TargetPath = {PsQuote(winExe)}; " +
+                                    $"$s.WorkingDirectory = {PsQuote(destDir)}; " +
+                                    $"$s.Description = 'NOVORA-LINK'; " +
+                                    $"if (Test-Path {PsQuote(iconPath)}) {{ $s.IconLocation = {PsQuote(iconPath)} }}; " +
+                                    $"$s.Save()";
+                                var (scCode, scOut) = RunCapture("powershell", $"-NoProfile -Command \"{psCmd}\"");
+                                if (scCode == 0 && File.Exists(lnkPath))
+                                {
+                                    AppendLog($"Acceso directo creado en el escritorio: {lnkPath}");
+                                }
+                                else
+                                {
+                                    AppendLog($"Aviso: No se pudo crear el acceso directo en el escritorio ({scOut.Trim()}).");
+                                }
+                            }
+                            else
+                            {
+                                AppendLog("Aviso: No se encontró NOVORA-LINK.exe para crear el acceso directo.");
+                            }
+                        }
+                        else
+                        {
+                            AppendLog("Creación de acceso directo omitida por el usuario.");
+                        }
+
+                        if (applyNetRules)
+                        {
+                            AppendLog("Configurando reglas de Firewall de Windows para NOVORA-LINK (puertos 27215/TCP y 27216/UDP)…");
+                            var (tcpCode, _) = RunCapture("netsh", "advfirewall firewall add rule name=\"NOVORA-LINK TCP 27215\" dir=in action=allow protocol=TCP localport=27215 profile=private");
+                            var (udpCode, _) = RunCapture("netsh", "advfirewall firewall add rule name=\"NOVORA-LINK UDP 27216\" dir=in action=allow protocol=UDP localport=27216 profile=private");
+                            if (tcpCode == 0 && udpCode == 0)
+                            {
+                                AppendLog("Reglas de Firewall de Windows aplicadas (27215/TCP y 27216/UDP).");
+                            }
+                            else
+                            {
+                                AppendLog("Aviso: No se pudieron aplicar las reglas de Firewall (requiere permisos de administrador). Puedes permitir los puertos 27215/TCP y 27216/UDP manualmente.");
+                            }
+                        }
+                        else
+                        {
+                            AppendLog("Configuración de reglas de Firewall omitida por el usuario.");
+                        }
                     }
-                }
-                else if (OperatingSystem.IsWindows())
-                {
-                    var winExe = Path.Combine(destDir, "NOVORA-LINK.exe");
-                    if (File.Exists(winExe)) _lastInstalledExe = winExe;
-                    AppendLog("Binarios de Windows (win-x64) instalados.");
+                    else if (OperatingSystem.IsMacOS())
+                    {
+                        var macBin = Path.Combine(destDir, "NOVORA-LINK");
+                        if (File.Exists(macBin))
+                        {
+                            _lastInstalledExe = macBin;
+                            RunSilent("chmod", $"+x \"{macBin}\"");
+                        }
+                        AppendLog("Binarios de macOS instalados.");
+
+                        if (makeShortcut && !string.IsNullOrEmpty(_lastInstalledExe))
+                        {
+                            var desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                            var linkPath = Path.Combine(desktopDir, "NOVORA-LINK.command");
+                            File.WriteAllText(linkPath, $"#!/bin/bash\n\"{_lastInstalledExe}\" \"$@\"\n");
+                            RunSilent("chmod", $"+x \"{linkPath}\"");
+                            AppendLog($"Acceso directo creado en el escritorio: {linkPath}");
+                        }
+                        else if (!makeShortcut)
+                        {
+                            AppendLog("Creación de acceso directo omitida por el usuario.");
+                        }
+
+                        if (applyNetRules)
+                        {
+                            AppendLog("Reglas de red macOS: permite NOVORA-LINK en el Firewall de aplicaciones si el sistema lo solicita (puertos 27215-27216).");
+                        }
+                        else
+                        {
+                            AppendLog("Configuración de reglas de red omitida por el usuario.");
+                        }
+                    }
+
+                    SetProgress(88);
+                    await Task.Delay(200);
+                    AppendLog("Verificando integridad de la instalación… OK.");
                 }
 
-                SetProgress(88);
-                await Task.Delay(200);
-                AppendLog("Verificando integridad de la instalación… OK.");
                 SetProgress(100);
             }
             catch (Exception ex)
             {
+                installError = ex.Message;
                 AppendLog("Error: " + ex.Message);
             }
         });
 
-        _doneSummary.Text = $"Edición instalada: {_selectedVersion.VersionTag} ({_selectedVersion.Channel})\nEULA v1.1 registrado en: {Path.Combine(destDir, "Legal", "NLLegalEULA.txt")}";
+        if (payloadCopied && installError == null)
+        {
+            _doneBannerBorder.Background = BgEmerald;
+            _doneBannerBorder.BorderBrush = BorderEmerald;
+            _doneBannerTitle.Foreground = TextEmerald;
+            _doneBannerTitle.Text = "✓ ¡Instalación de NOVORA-LINK completada!";
+            _doneSummary.Text = $"Edición instalada: {_selectedVersion.VersionTag} ({_selectedVersion.Channel})\nEULA v1.1 registrado en: {Path.Combine(destDir, "Legal", "NLLegalEULA.txt")}";
+        }
+        else
+        {
+            _doneBannerBorder.Background = BgAmber;
+            _doneBannerBorder.BorderBrush = BorderAmber;
+            _doneBannerTitle.Foreground = TextAmber;
+            _doneBannerTitle.Text = "⚠ Instalación incompleta: faltan archivos de payload";
+            _doneSummary.Text = installError ?? "No se copiaron binarios de NOVORA-LINK en el directorio de destino.";
+        }
         GoToStep(7);
 
-        if (installApk)
+        if (!includeApk)
+        {
+            _adbStatusText.Text = "📱 Instalación del compañero Android (LINK Control APK) omitida por selección del usuario.";
+        }
+        else if (installApk)
         {
             await RunAdbInstallAsync();
         }
@@ -1248,7 +1423,10 @@ public sealed class InstallerWindow : Window
                 _adbStatusText.Text = $"📲 Teléfono detectado ({serial}). Instalando LinkControl.apk ({_selectedVersion.AndroidVersion})…";
             });
 
-            var (instCode, instOut) = RunCapture("adb", $"install -r -d \"{apkPath}\"");
+            var adbArgs = !string.IsNullOrWhiteSpace(serial)
+                ? $"-s \"{serial}\" install -r -d \"{apkPath}\""
+                : $"install -r -d \"{apkPath}\"";
+            var (instCode, instOut) = RunCapture("adb", adbArgs);
             Dispatcher.UIThread.Post(() =>
             {
                 if (instCode == 0 && instOut.Contains("Success", StringComparison.OrdinalIgnoreCase))
@@ -1286,13 +1464,15 @@ public sealed class InstallerWindow : Window
         catch { }
     }
 
-    private static void CopyDirectory(string sourceDir, string destinationDir)
+    private static int CopyDirectory(string sourceDir, string destinationDir)
     {
+        var copiedFiles = 0;
         Directory.CreateDirectory(destinationDir);
         foreach (var file in Directory.GetFiles(sourceDir))
         {
             var destFile = Path.Combine(destinationDir, Path.GetFileName(file));
             File.Copy(file, destFile, true);
+            copiedFiles++;
         }
         foreach (var dir in Directory.GetDirectories(sourceDir))
         {
@@ -1300,9 +1480,12 @@ public sealed class InstallerWindow : Window
             if (string.Equals(name, "installer-linux-x64", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(name, "installer-win-x64", StringComparison.OrdinalIgnoreCase))
                 continue;
-            CopyDirectory(dir, Path.Combine(destinationDir, name));
+            copiedFiles += CopyDirectory(dir, Path.Combine(destinationDir, name));
         }
+        return copiedFiles;
     }
+
+    private static string PsQuote(string value) => "'" + value.Replace("'", "''") + "'";
 
     private static void RunSilent(string fileName, string arguments)
     {
@@ -1334,10 +1517,15 @@ public sealed class InstallerWindow : Window
                 CreateNoWindow = true
             });
             if (p == null) return (-1, "");
-            var stdout = p.StandardOutput.ReadToEnd();
-            var stderr = p.StandardError.ReadToEnd();
-            p.WaitForExit(30000);
-            return (p.ExitCode, stdout + "\n" + stderr);
+            var stdoutTask = p.StandardOutput.ReadToEndAsync();
+            var stderrTask = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(30000))
+            {
+                try { p.Kill(entireProcessTree: true); } catch { }
+                return (-1, "Proceso agotó el tiempo de espera (30s).");
+            }
+            Task.WhenAll(stdoutTask, stderrTask).GetAwaiter().GetResult();
+            return (p.ExitCode, stdoutTask.Result + "\n" + stderrTask.Result);
         }
         catch (Exception ex)
         {

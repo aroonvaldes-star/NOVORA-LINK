@@ -28,5 +28,9 @@
     <string>public.app-category.utilities</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>NOVORA-LINK descubre y conecta tu dispositivo Android en la red local mediante TLS y descubrimiento UDP.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>NOVORA-LINK requiere acceso a la cámara para VisionEngine y la transmisión de vídeo. / NOVORA-LINK requires camera access for VisionEngine and video streaming.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>NOVORA-LINK requiere acceso al micrófono para el audio virtual y la transmisión de audio con VisionEngine. / NOVORA-LINK requires microphone access for virtual audio and VisionEngine audio streaming.</string>
 </dict>
 </plist>
