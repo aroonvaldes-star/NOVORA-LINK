@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Script maestro para compilar y empaquetar instaladores multiplataforma (Android, Windows, Linux, macOS)
 #>
@@ -13,6 +13,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+$isCorePs = $PSVersionTable.PSVersion.Major -ge 6
+$isLinuxHost = $isCorePs -and $IsLinux
+$isMacOSHost = $isCorePs -and $IsMacOS
+$isWindowsHost = (-not $isCorePs) -or $IsWindows
 
 $RootDir = (Resolve-Path "$PSScriptRoot/..").Path
 $OutputDir = [IO.Path]::GetFullPath($OutputDir)
@@ -32,7 +37,7 @@ Write-Host "============================================================" -Foreg
 # 1. Android
 if ($Platform -in @("all", "android", "windows", "linux", "macos")) {
     Write-Host "`n>>> [1/4] Compilando APK Android (LINK Control)..." -ForegroundColor Yellow
-    if ($IsLinux -or $IsMacOS) {
+    if ($isLinuxHost -or $isMacOSHost) {
         & bash (Join-Path $PackagingDir "build-android.sh") --version $AndroidVersion --output-dir $OutputDir
     } else {
         $AndroidScript = Join-Path $PackagingDir "build-android.ps1"
@@ -43,7 +48,7 @@ if ($Platform -in @("all", "android", "windows", "linux", "macos")) {
 # 2. Windows
 if ($Platform -in @("all", "windows")) {
     Write-Host "`n>>> [2/4] Compilando e instalador de Windows (Inno Setup)..." -ForegroundColor Yellow
-    if ($IsWindows -or ($null -ne (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue))) {
+    if ($isWindowsHost -or ($null -ne (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue))) {
         $WinScript = Join-Path $PackagingDir "build-windows.ps1"
         & $WinScript -Version $Version -OutputDir $OutputDir
     } else {
@@ -54,7 +59,7 @@ if ($Platform -in @("all", "windows")) {
 # 3. Linux
 if ($Platform -in @("all", "linux")) {
     Write-Host "`n>>> [3/4] Compilando paquetes Linux (.deb, .tar.gz, installer.sh)..." -ForegroundColor Yellow
-    if ($IsLinux -or $IsMacOS) {
+    if ($isLinuxHost -or $isMacOSHost) {
         & bash (Join-Path $PackagingDir "build-linux.sh") --version $Version --output-dir $OutputDir
     } else {
         Write-Host "Los paquetes Linux se generan nativamente en Linux o en GitHub Actions CI." -ForegroundColor DarkYellow
@@ -64,7 +69,7 @@ if ($Platform -in @("all", "linux")) {
 # 4. macOS
 if ($Platform -in @("all", "macos")) {
     Write-Host "`n>>> [4/4] Compilando paquetes macOS (.app bundle, .zip)..." -ForegroundColor Yellow
-    if ($IsLinux -or $IsMacOS) {
+    if ($isLinuxHost -or $isMacOSHost) {
         & bash (Join-Path $PackagingDir "build-macos.sh") --version $Version --output-dir $OutputDir
     } else {
         Write-Host "El paquete macOS se genera en macOS/Linux o en GitHub Actions CI." -ForegroundColor DarkYellow

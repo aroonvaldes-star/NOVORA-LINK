@@ -22,6 +22,7 @@ public sealed class NLControlFileLeaseCoordinatorV2 : IDisposable
     private readonly NLControlFileTransferLease _leases;
     private readonly TimeProvider _clock;
     private readonly ITimer _prune;
+    private bool _pruneArmed;
     private bool _closed;
     public long Generation { get; }
     public NLFileLease? Active => _leases.Active;
@@ -30,7 +31,7 @@ public sealed class NLControlFileLeaseCoordinatorV2 : IDisposable
     {
         Generation = generation; _clock = clock ?? TimeProvider.System;
         _leases = new(generation, _clock);
-        _prune = _clock.CreateTimer(_ => Prune(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        _prune = _clock.CreateTimer(_ => Prune(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     public Task<NLFileLease> AcquireLocalAsync(Guid id, CancellationToken ct = default)
@@ -51,6 +52,7 @@ public sealed class NLControlFileLeaseCoordinatorV2 : IDisposable
                 if (_remote.Count >= 128) throw new IOException("FILES pending remote request bound reached.");
                 pending = new(_leases.AcquireAsync(request.TransferId, Generation, request.Direction), _clock.GetTimestamp());
                 _remote.Add(request.TransferId, pending);
+                UpdatePruneTimerLocked();
             }
             pending.PolledAt = _clock.GetTimestamp();
             if (!pending.Grant.IsCompleted) return new(false, request.TransferId, Generation, request.Direction);
@@ -66,7 +68,7 @@ public sealed class NLControlFileLeaseCoordinatorV2 : IDisposable
         {
             if (_closed || request.Generation != Generation || request.Direction != NLFileTransferDirectionV2.AndroidToPc) return false;
             bool cancelled = _leases.CancelBeforeBegin(request.TransferId, request.Generation);
-            if (cancelled) _remote.Remove(request.TransferId);
+            if (cancelled) { _remote.Remove(request.TransferId); UpdatePruneTimerLocked(); }
             return cancelled;
         }
     }
@@ -98,7 +100,7 @@ public sealed class NLControlFileLeaseCoordinatorV2 : IDisposable
         {
             if (_closed || _leases.Active is not { } lease || lease.TransferId != id) return false;
             bool released = _leases.NotifyTerminal(lease, receivedOrSentKind);
-            if (released) _remote.Remove(id);
+            if (released) { _remote.Remove(id); UpdatePruneTimerLocked(); }
             return released;
         }
     }
@@ -109,7 +111,7 @@ public sealed class NLControlFileLeaseCoordinatorV2 : IDisposable
         lock (_gate)
         {
             if (_closed || generation != Generation) return;
-            _closed = true; _prune.Dispose(); _leases.CloseGeneration(generation, reason); _remote.Clear();
+            _closed = true; _pruneArmed = false; _prune.Dispose(); _leases.CloseGeneration(generation, reason); _remote.Clear();
         }
     }
     private void Prune() { lock (_gate) { if (!_closed) PruneLocked(); } }
@@ -121,6 +123,18 @@ public sealed class NLControlFileLeaseCoordinatorV2 : IDisposable
             // Never preempt an active transfer. Only abandoned queued/before-Begin requests expire.
             if (_leases.CancelBeforeBegin(entry.Key, Generation)) _remote.Remove(entry.Key);
         }
+        UpdatePruneTimerLocked();
+    }
+    private void UpdatePruneTimerLocked()
+    {
+        if (_closed) return;
+        bool shouldArm = _remote.Count > 0;
+        if (shouldArm == _pruneArmed) return;
+        _pruneArmed = shouldArm;
+        if (shouldArm)
+            _prune.Change(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        else
+            _prune.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
     private void ThrowIfClosed() { if (_closed) throw new IOException("FILES coordinator generation closed."); }
     public void Dispose() => CloseGeneration(Generation);

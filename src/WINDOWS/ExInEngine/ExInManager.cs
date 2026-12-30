@@ -64,7 +64,6 @@ public sealed class ExInManager : IAsyncDisposable
     private double _uiMouseSensitivityVE = ExInPointerSensitivity.DefaultVE;
     private double _gameStickSensitivityVE = ExInGameStickSensitivity.DefaultVE;
     private double _gameTriggerSensitivityVE = ExInGameTriggerSensitivity.DefaultVE;
-    private bool _calibratedVE;
 
     private ExInState _calibrationMinVE;
     private ExInState _calibrationMaxVE;
@@ -436,7 +435,6 @@ public sealed class ExInManager : IAsyncDisposable
             _calibrationMinVE = slot.LastState;
             _calibrationMaxVE = slot.LastState;
             _calibratingVE = true;
-            _calibratedVE = false;
             _calibrationProfileKeyVE = identity.ProfileKey;
             _calibrationInstanceIdVE = slot.Device.InstanceId;
             _calibrationOutputGenerationVE++;
@@ -464,7 +462,6 @@ public sealed class ExInManager : IAsyncDisposable
                     _calibrationMinVE,
                     _calibrationMaxVE);
 
-            _calibratedVE = false;
             _calibrationProfileKeyVE = null;
             _calibrationInstanceIdVE = null;
             _calibrationOutputGenerationVE++;
@@ -478,7 +475,6 @@ public sealed class ExInManager : IAsyncDisposable
             lock (_gateVE)
             {
                 _loadedProfilesVE[profile.ProfileKey] = profile;
-                if (!_calibratingVE) _calibratedVE = true;
             }
         }
 
@@ -495,7 +491,6 @@ public sealed class ExInManager : IAsyncDisposable
         {
             profileKey = SelectedSlotLockedVE()?.Device.Identity?.ProfileKey;
             _calibratingVE = false;
-            _calibratedVE = false;
             _calibrationProfileKeyVE = null;
             _calibrationInstanceIdVE = null;
             _calibrationOutputGenerationVE++;

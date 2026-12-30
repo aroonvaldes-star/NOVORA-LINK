@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Windows;
@@ -17,6 +18,7 @@ public partial class NLUIWindowMain
     private DispatcherTimer? _experimentalNetworkTimer;
     private CancellationTokenSource? _experimentalNetworkCancellation;
     private bool _experimentalNetworkBusy;
+    private bool _experimentalNetworkClosedHooked;
     private long _experimentalGeneration=DateTime.UtcNow.Ticks, _experimentalRevision, _experimentalCaptureSequence, _experimentalTelemetrySequence;
     private long _experimentalVeGeneration;
     private int _experimentalVeInitialBitrate, _experimentalVeInitialFps, _experimentalVeAppliedBitrate, _experimentalVeAppliedFps;
@@ -180,8 +182,17 @@ public partial class NLUIWindowMain
         if(_experimentalNetworkTimer is not null)return;
         _experimentalNetworkCancellation=new();
         _experimentalNetworkTimer=new DispatcherTimer {Interval=TimeSpan.FromSeconds(1)};
-        _experimentalNetworkTimer.Tick+=async(_,_)=>await ExperimentalNetworkTickAsync(); _experimentalNetworkTimer.Start();
-        Closed+=(_,_)=> { _experimentalNetworkTimer?.Stop(); _experimentalNetworkCancellation?.Cancel(); _experimentalInternetProbe?.Dispose(); _experimentalWanSession?.Dispose(); _experimentalDeviceSession?.Dispose(); };
+        _experimentalNetworkTimer.Tick+=async(_,_)=>
+        {
+            try { await ExperimentalNetworkTickAsync(); }
+            catch(Exception ex) { Debug.WriteLine($"[ExperimentalNetwork] Timer tick error: {ex}"); }
+        };
+        _experimentalNetworkTimer.Start();
+        if(!_experimentalNetworkClosedHooked)
+        {
+            _experimentalNetworkClosedHooked=true;
+            Closed+=(_,_)=> { _experimentalNetworkTimer?.Stop(); _experimentalNetworkCancellation?.Cancel(); _experimentalInternetProbe?.Dispose(); _experimentalWanSession?.Dispose(); _experimentalDeviceSession?.Dispose(); };
+        }
     }
     private async Task ExperimentalNetworkTickAsync()
     {
@@ -261,6 +272,11 @@ public partial class NLUIWindowMain
                 }
             }
             ExperimentalNetworkStatus.Text=string.Join(" ",status);
+            if(_experimentalWanSession is null && _experimentalDeviceSession is null)
+            {
+                _experimentalNetworkTimer?.Stop();
+                _experimentalNetworkTimer=null;
+            }
         }
         catch(OperationCanceledException) { }
         catch(Exception ex) { ExperimentalNetworkStatus.Text="Experimental: "+ex.Message; }
@@ -273,17 +289,21 @@ public partial class NLUIWindowMain
         if(_experimentalNetworkTimer is not null || _experimentalWanSession is not null || _experimentalDeviceSession is not null)
             await StopExperimentalNetworkAsync();
     }
-    private async void ExperimentalNetworkStop_Click(object sender,RoutedEventArgs e)=>await StopExperimentalNetworkAsync();
+    private async void ExperimentalNetworkStop_Click(object sender,RoutedEventArgs e)
+    {
+        try { await StopExperimentalNetworkAsync(); }
+        catch(Exception ex) { Debug.WriteLine($"[ExperimentalNetwork] Stop click error: {ex}"); }
+    }
     private async void ExperimentalNetworkCalibrate_Click(object sender,RoutedEventArgs e)
     {
-        if(_experimentalWanSession is not { } wan || ExperimentalQuietCalibration.IsChecked!=true)
-        { ExperimentalNetworkStatus.Text="Aplica una sesión de Internet y confirma que no hay descargas durante los 30 segundos."; return; }
-        _experimentalInternetProbe?.Dispose();
-        var probe=new NLExperimentalInternetProbe(wan.Generation,wan.LinkKey); _experimentalInternetProbe=probe;
-        probe.BeginCalibration(true); probe.Start();
-        ExperimentalNetworkStatus.Text="Calibrando respuestas HTTPS de Internet desde PC durante 30 segundos…";
         try
         {
+            if(_experimentalWanSession is not { } wan || ExperimentalQuietCalibration.IsChecked!=true)
+            { ExperimentalNetworkStatus.Text="Aplica una sesión de Internet y confirma que no hay descargas durante los 30 segundos."; return; }
+            _experimentalInternetProbe?.Dispose();
+            var probe=new NLExperimentalInternetProbe(wan.Generation,wan.LinkKey); _experimentalInternetProbe=probe;
+            probe.BeginCalibration(true); probe.Start();
+            ExperimentalNetworkStatus.Text="Calibrando respuestas HTTPS de Internet desde PC durante 30 segundos…";
             await Task.Delay(TimeSpan.FromSeconds(30),_experimentalNetworkCancellation?.Token??CancellationToken.None);
             if(!ReferenceEquals(wan,_experimentalWanSession) || !ReferenceEquals(probe,_experimentalInternetProbe))return;
             if(probe.TryGetBaseline() is not { } baseline) {ExperimentalNetworkStatus.Text="Calibración sin evidencia suficiente. Se conservan los límites manuales."; return;}
@@ -291,6 +311,11 @@ public partial class NLUIWindowMain
             ExperimentalNetworkStatus.Text=$"Baseline HTTP PC-Internet confirmado: p95 {baseline.RttP95Ms:F1} ms. Observando variación durante la descarga.";
         }
         catch(OperationCanceledException) { }
+        catch(Exception ex)
+        {
+            Debug.WriteLine($"[ExperimentalNetwork] Calibrate click error: {ex}");
+            ExperimentalNetworkStatus.Text="Experimental: "+ex.Message;
+        }
     }
     private async Task StopExperimentalNetworkAsync()
     {

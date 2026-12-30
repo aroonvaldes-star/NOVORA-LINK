@@ -59,6 +59,28 @@ public delegate bool NLStreamFrameProvider(
     out int height,
     out bool updated);
 
+/// <summary>
+/// Callback de bloques PCM16LE estéreo a 48 kHz recibidos desde una sesión de audio en vivo.
+/// </summary>
+public delegate void NLStreamAudioChunkHandler(ReadOnlySpan<byte> pcm16Le);
+
+/// <summary>
+/// Sesión de captura de audio en vivo que entrega PCM16LE estéreo a 48 kHz al flujo de transmisión/grabación.
+/// </summary>
+public interface INLStreamAudioSession : IDisposable
+{
+    void Start(NLStreamAudioChunkHandler onPcm16Le);
+}
+
+/// <summary>
+/// Fábrica opcional de sesiones de audio PCM en vivo (p. ej. Windows WASAPI Loopback/Capture o audio interno de VisionEngine).
+/// Devuelve null si el dispositivo debe abrirse directamente mediante ffmpeg (p. ej. PulseAudio, dshow o AVFoundation).
+/// </summary>
+public delegate INLStreamAudioSession? NLStreamAudioSessionFactory(
+    NLStreamSettings settings,
+    string deviceId,
+    bool isMicrophone);
+
 public enum NLStreamMonitorState
 {
     Idle,
@@ -201,7 +223,8 @@ public sealed record NLStreamProfile
 public sealed record NLStreamSettingsCatalog(
     NLStreamSettings Active,
     string ActiveProfileName,
-    IReadOnlyList<NLStreamProfile> Profiles);
+    IReadOnlyList<NLStreamProfile> Profiles,
+    bool AudioConfigured = false);
 
 /// <summary>
 /// Persistencia atómica de ajustes y perfiles LIVE / REC (compartida por Windows, Linux y macOS).
@@ -288,7 +311,7 @@ public sealed class NLStreamSettingsStore
             activeName = "";
         }
 
-        return new NLStreamSettingsCatalog(active, activeName, profiles);
+        return new NLStreamSettingsCatalog(active, activeName, profiles, dto.AudioConfigured);
     }
 
     public void Save(NLStreamSettings settings)
@@ -298,6 +321,7 @@ public sealed class NLStreamSettingsStore
         PersistedStreamSettings dto = ToPersisted(NLStreamingService.ValidateForPersistence(settings));
         dto.ActiveProfileName = existing?.ActiveProfileName ?? "";
         dto.Profiles = existing?.Profiles ?? new List<PersistedStreamProfile>();
+        dto.AudioConfigured = true;
         WriteAtomic(dto);
     }
 
@@ -325,6 +349,7 @@ public sealed class NLStreamSettingsStore
         PersistedStreamSettings root = ToPersisted(clean);
         root.ActiveProfileName = cleanName;
         root.Profiles = profiles;
+        root.AudioConfigured = true;
         WriteAtomic(root);
         return LoadCatalog();
     }
@@ -566,6 +591,7 @@ public sealed class NLStreamSettingsStore
         public bool LowLatency { get; set; } = true;
         public string RecordingDirectory { get; set; } = "";
         public string ActiveProfileName { get; set; } = "";
+        public bool AudioConfigured { get; set; }
         public List<PersistedStreamProfile>? Profiles { get; set; }
     }
 }
@@ -579,6 +605,11 @@ public sealed class NLStreamingService : IAsyncDisposable
 {
     public const string WaylandPortalMonitorInput = "wayland-portal:monitor";
     public const string WaylandPortalWindowInput = "wayland-portal:window";
+    public const string VisionEngineAudioDevice = "vision-audio";
+    public const string WindowsLoopbackDefaultDevice = "wasapi-loopback:default";
+    public const string WindowsLoopbackPrefix = "wasapi-loopback:";
+    public const string WindowsMicDefaultDevice = "wasapi-capture:default";
+    public const string WindowsMicPrefix = "wasapi-capture:";
 
     private static readonly Regex FfmpegProgress = new(
         @"frame=\s*(?<frame>\d+)\s+fps=\s*(?<fps>[\d.]+).*?(?:q=\s*(?<q>[\d.]+))?.*?(?:time=\s*(?<time>\d+:\d+:\d+(?:\.\d+)?))?.*?bitrate=\s*(?<bitrate>[\d.]+)\s*kbits/s.*?speed=\s*(?<speed>[\d.]+)x",
@@ -594,13 +625,16 @@ public sealed class NLStreamingService : IAsyncDisposable
     private Process? _ffmpeg;
     private RtmpLoopbackProxy? _rtmpProxy;
     private RawVideoLoopbackFeed? _liveRawVideoFeed;
+    private List<RawAudioLoopbackFeed>? _liveRawAudioFeeds;
     private Process? _recFfmpeg;
     private RawVideoLoopbackFeed? _recRawVideoFeed;
+    private List<RawAudioLoopbackFeed>? _recRawAudioFeeds;
     private ClientWebSocket? _obs;
     private CancellationTokenSource? _monitorCts;
     private Task? _monitorTask;
     private NLStreamMonitorSample? _lastSample;
     private NLStreamFrameProvider? _visionFrameProvider;
+    private NLStreamAudioSessionFactory? _audioSessionFactory;
     private volatile bool _isLive;
     private volatile bool _isRecording;
     private bool _stoppingFfmpeg;
@@ -625,6 +659,9 @@ public sealed class NLStreamingService : IAsyncDisposable
 
     public void SetVisionEngineFrameProvider(NLStreamFrameProvider? provider) =>
         _visionFrameProvider = provider;
+
+    public void SetAudioSessionFactory(NLStreamAudioSessionFactory? factory) =>
+        _audioSessionFactory = factory;
 
     public async Task StartAsync(NLStreamSettings settings, CancellationToken ct = default)
     {
@@ -783,6 +820,17 @@ public sealed class NLStreamingService : IAsyncDisposable
 
         return false;
     }
+
+    /// <summary>
+    /// Descubre fuentes de video disponibles de forma asíncrona en un hilo de fondo
+    /// para evitar bloquear el hilo de interfaz durante el sondeo de ffmpeg/dispositivos.
+    /// Nunca lanza excepciones.
+    /// </summary>
+    public static Task<IReadOnlyList<NLStreamVideoSourceOption>> DiscoverVideoSourcesAsync(
+        bool visionEngineActive = false,
+        string? visionEngineDetail = null,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => DiscoverVideoSources(visionEngineActive, visionEngineDetail), cancellationToken);
 
     /// <summary>
     /// Descubre fuentes de video disponibles en el sistema operativo actual (VisionEngine,
@@ -1264,6 +1312,31 @@ public sealed class NLStreamingService : IAsyncDisposable
             }
             else if (OperatingSystem.IsWindows())
             {
+                list.Add(new NLStreamAudioSourceOption(
+                    "",
+                    "Automático (Teléfono en VisionEngine / Audio del PC)",
+                    "Selección inteligente de audio",
+                    IsMonitor: true,
+                    IsRunning: true,
+                    IsDefaultSinkMonitor: true));
+                list.Add(new NLStreamAudioSourceOption(
+                    VisionEngineAudioDevice,
+                    "Audio del teléfono (VisionEngine)",
+                    "Audio interno directo desde VisionEngine",
+                    IsMonitor: true));
+                list.Add(new NLStreamAudioSourceOption(
+                    WindowsLoopbackDefaultDevice,
+                    "Audio del sistema (Predeterminado de Windows)",
+                    "WASAPI Loopback · todo el sonido del PC",
+                    IsMonitor: true,
+                    IsRunning: true));
+                list.Add(new NLStreamAudioSourceOption(
+                    WindowsMicDefaultDevice,
+                    "Micrófono predeterminado de Windows",
+                    "WASAPI · entrada predeterminada",
+                    IsMonitor: false,
+                    IsRunning: true));
+
                 string ffmpeg = Environment.GetEnvironmentVariable("NOVORA_FFMPEG") is { Length: > 0 } custom ? custom : "ffmpeg";
                 string? output = TryRunProbe(ffmpeg, ["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"], 2500);
                 if (!string.IsNullOrWhiteSpace(output))
@@ -1462,6 +1535,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         finally
         {
             Interlocked.Exchange(ref _recRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _recRawAudioFeeds);
             _stoppingRecFfmpeg = false;
             _isRecording = false;
             RecordingChanged?.Invoke(false, LastRecordingPath);
@@ -1518,10 +1592,43 @@ public sealed class NLStreamingService : IAsyncDisposable
     }
 
     private sealed record RawVideoInputSpec(int Width, int Height, string EndpointUrl);
+    private sealed record RawAudioInputSpec(int SampleRate, int Channels, string EndpointUrl);
+
+    internal static bool IsManagedWindowsAudioDevice(string? deviceId, bool isMicrophone)
+    {
+        string clean = deviceId?.Trim() ?? "";
+        if (clean.Length == 0)
+            return true;
+        if (!isMicrophone && string.Equals(clean, VisionEngineAudioDevice, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!isMicrophone && clean.StartsWith(WindowsLoopbackPrefix, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (isMicrophone && clean.StartsWith(WindowsMicPrefix, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return false;
+    }
+
+    private static string DescribeManagedAudioEndpoint(NLStreamSettings s, string? deviceId, bool isMicrophone)
+    {
+        string clean = deviceId?.Trim() ?? "";
+        if (isMicrophone)
+        {
+            if (clean.Length == 0 || string.Equals(clean, WindowsMicDefaultDevice, StringComparison.OrdinalIgnoreCase))
+                return "wasapi://capture/default";
+            return "wasapi://capture/device";
+        }
+        if (string.Equals(clean, VisionEngineAudioDevice, StringComparison.OrdinalIgnoreCase) ||
+            (clean.Length == 0 && s.VideoSource == NLStreamVideoSource.VisionEngine))
+            return "visionengine://audio";
+        if (clean.Length == 0 || string.Equals(clean, WindowsLoopbackDefaultDevice, StringComparison.OrdinalIgnoreCase))
+            return "wasapi://loopback/default";
+        return "wasapi://loopback/device";
+    }
 
     private static List<string> BuildFfmpegArgumentList(
         NLStreamSettings input,
         RawVideoInputSpec? rawVideo = null,
+        IReadOnlyList<RawAudioInputSpec?>? rawAudios = null,
         bool? isWindows = null,
         bool? isMacOs = null)
     {
@@ -1534,7 +1641,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         };
 
         bool usesFrameProvider = UsesFrameProvider(s, isLinuxOverride: !win && !mac, isWaylandOverride: null);
-        int audioInputs = AppendVideoAndAudioInputs(args, s, rawVideo, win, mac);
+        int audioInputs = AppendVideoAndAudioInputs(args, s, rawVideo, rawAudios, win, mac);
         AppendEncodingArguments(args, s, audioInputs, usesFrameProvider, isLiveRtmp: true);
         args.AddRange(["-f", "flv", BuildRtmpTargetUrl(s.RtmpUrl, s.RtmpKey)]);
         return args;
@@ -1544,6 +1651,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         NLStreamSettings input,
         string outputPath,
         RawVideoInputSpec? rawVideo = null,
+        IReadOnlyList<RawAudioInputSpec?>? rawAudios = null,
         bool? isWindows = null,
         bool? isMacOs = null)
     {
@@ -1558,7 +1666,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         };
 
         bool usesFrameProvider = UsesFrameProvider(s, isLinuxOverride: !win && !mac, isWaylandOverride: null);
-        int audioInputs = AppendVideoAndAudioInputs(args, s, rawVideo, win, mac);
+        int audioInputs = AppendVideoAndAudioInputs(args, s, rawVideo, rawAudios, win, mac);
         AppendEncodingArguments(args, s, audioInputs, usesFrameProvider, isLiveRtmp: false);
         args.AddRange(["-f", "matroska", outputPath]);
         return args;
@@ -1568,6 +1676,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         List<string> args,
         NLStreamSettings s,
         RawVideoInputSpec? rawVideo,
+        IReadOnlyList<RawAudioInputSpec?>? rawAudios,
         bool isWindows,
         bool isMacOs)
     {
@@ -1585,7 +1694,6 @@ public sealed class NLStreamingService : IAsyncDisposable
                     : "wayland-portal://live/monitor";
             string endpoint = rawVideo?.EndpointUrl ?? defaultEndpoint;
             args.AddRange([
-                "-thread_queue_size", "64",
                 "-use_wallclock_as_timestamps", "1",
                 "-f", "rawvideo",
                 "-pixel_format", "rgba",
@@ -1602,7 +1710,6 @@ public sealed class NLStreamingService : IAsyncDisposable
                 int h = rawVideo?.Height ?? 720;
                 string endpoint = rawVideo?.EndpointUrl ?? "visionengine://live";
                 args.AddRange([
-                    "-thread_queue_size", "64",
                     "-use_wallclock_as_timestamps", "1",
                     "-f", "rawvideo",
                     "-pixel_format", "rgba",
@@ -1627,7 +1734,7 @@ public sealed class NLStreamingService : IAsyncDisposable
                 else
                 {
                     string display = ResolveLinuxX11Display();
-                    args.AddRange(["-thread_queue_size", "64", "-f", "x11grab", "-framerate", Fmt(s.Fps), "-window_id", s.VideoSourceInput, "-i", display]);
+                    args.AddRange(["-f", "x11grab", "-framerate", Fmt(s.Fps), "-window_id", s.VideoSourceInput, "-i", display]);
                 }
                 break;
             }
@@ -1653,7 +1760,7 @@ public sealed class NLStreamingService : IAsyncDisposable
                 else
                 {
                     string device = string.IsNullOrWhiteSpace(s.VideoSourceInput) ? "/dev/video0" : s.VideoSourceInput;
-                    args.AddRange(["-thread_queue_size", "64", "-use_wallclock_as_timestamps", "1", "-f", "v4l2", "-framerate", Fmt(s.Fps), "-i", device]);
+                    args.AddRange(["-use_wallclock_as_timestamps", "1", "-f", "v4l2", "-framerate", Fmt(s.Fps), "-i", device]);
                 }
                 break;
             }
@@ -1704,7 +1811,7 @@ public sealed class NLStreamingService : IAsyncDisposable
                         display = ResolveLinuxX11Display();
                     }
 
-                    args.AddRange(["-thread_queue_size", "64", "-f", "x11grab", "-framerate", Fmt(s.Fps)]);
+                    args.AddRange(["-f", "x11grab", "-framerate", Fmt(s.Fps)]);
                     if (!string.IsNullOrWhiteSpace(videoSize))
                     {
                         if (!IsValidVideoSize(videoSize))
@@ -1717,21 +1824,57 @@ public sealed class NLStreamingService : IAsyncDisposable
             }
         }
 
-        var requestedAudioDevices = new List<string>();
+        var requestedAudioSlots = new List<(string DeviceId, bool IsMicrophone)>();
         if (s.AudioEnabled && !macAudioMuxedInVideo)
-            requestedAudioDevices.Add(s.AudioDevice);
+            requestedAudioSlots.Add((s.AudioDevice, false));
         if (s.MicrophoneEnabled)
-            requestedAudioDevices.Add(s.MicrophoneDevice);
+            requestedAudioSlots.Add((s.MicrophoneDevice, true));
 
         int addedAudioInputs = macAudioMuxedInVideo && s.AudioEnabled ? 1 : 0;
         var seenAudioDevices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool usesProvider = UsesFrameProvider(s, isLinuxOverride: isLinux, isWaylandOverride: null);
 
-        foreach (string rawAudioDevice in requestedAudioDevices)
+        for (int slotIndex = 0; slotIndex < requestedAudioSlots.Count; slotIndex++)
         {
+            (string rawAudioDevice, bool isMicrophone) = requestedAudioSlots[slotIndex];
+            RawAudioInputSpec? rawAudio = rawAudios is not null && slotIndex < rawAudios.Count
+                ? rawAudios[slotIndex]
+                : null;
+
+            if (rawAudio is not null)
+            {
+                string dedupKey = $"raw:{rawAudio.EndpointUrl}";
+                if (!seenAudioDevices.Add(dedupKey)) continue;
+                // RawAudioLoopbackFeed ya entrega PCM16LE 48 kHz en tiempo real continuo desde PTS 0;
+                // no usar -use_wallclock_as_timestamps 1 aquí porque genera PTS epoch (~1.8e9 s) que
+                // hace que aresample=async=1:first_pts=0 rellene el stream con silencio.
+                args.AddRange([
+                    "-f", "s16le",
+                    "-ar", Fmt(rawAudio.SampleRate),
+                    "-ac", Fmt(rawAudio.Channels),
+                    "-i", rawAudio.EndpointUrl
+                ]);
+                addedAudioInputs++;
+                continue;
+            }
+
             if (isWindows)
             {
-                if (string.IsNullOrWhiteSpace(rawAudioDevice))
-                    throw new InvalidOperationException("Selecciona el dispositivo de audio para incluir sonido.");
+                if (IsManagedWindowsAudioDevice(rawAudioDevice, isMicrophone))
+                {
+                    string endpoint = DescribeManagedAudioEndpoint(s, rawAudioDevice, isMicrophone);
+                    string dedupKey = $"win-managed:{(isMicrophone ? "mic" : "sys")}:{rawAudioDevice.Trim()}";
+                    if (!seenAudioDevices.Add(dedupKey)) continue;
+                    args.AddRange([
+                        "-f", "s16le",
+                        "-ar", "48000",
+                        "-ac", "2",
+                        "-i", endpoint
+                    ]);
+                    addedAudioInputs++;
+                    continue;
+                }
+
                 string device = rawAudioDevice.StartsWith("audio=", StringComparison.OrdinalIgnoreCase)
                     ? rawAudioDevice
                     : "audio=" + rawAudioDevice;
@@ -1751,9 +1894,9 @@ public sealed class NLStreamingService : IAsyncDisposable
                 string device = string.IsNullOrWhiteSpace(rawAudioDevice) ? "default" : rawAudioDevice;
                 if (!seenAudioDevices.Add(device)) continue;
                 bool videoUsesWallclock =
-                    !UsesFrameProvider(s, isLinuxOverride: true, isWaylandOverride: null) &&
+                    !usesProvider &&
                     s.VideoSource is NLStreamVideoSource.Desktop or NLStreamVideoSource.Window;
-                args.AddRange(["-thread_queue_size", "512", "-f", "pulse"]);
+                args.AddRange(["-f", "pulse"]);
                 // pulse usa timestamps de reloj Unix (-wallclock 1) por defecto; con rawvideo/v4l2/archivos (PTS desde 0)
                 // provoca un salto de décadas en FLV/RTMP y el servidor cierra el socket (EPIPE / código 224).
                 if (!videoUsesWallclock)
@@ -2208,6 +2351,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         };
 
         Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+        DisposeAudioFeeds(ref _liveRawAudioFeeds);
         RawVideoInputSpec? rawSpec = null;
         if (UsesFrameProvider(s))
         {
@@ -2216,24 +2360,52 @@ public sealed class NLStreamingService : IAsyncDisposable
             rawSpec = new RawVideoInputSpec(feed.Width, feed.Height, feed.LocalFfmpegUrl);
         }
 
+        List<RawAudioInputSpec?>? rawAudios = null;
+        try
+        {
+            rawAudios = CreateAudioLoopbackFeeds(s, out List<RawAudioLoopbackFeed>? audioFeeds);
+            if (audioFeeds is { Count: > 0 })
+            {
+                List<RawAudioLoopbackFeed>? previousFeeds = Interlocked.Exchange(ref _liveRawAudioFeeds, audioFeeds);
+                DisposeAudioFeedList(previousFeeds);
+            }
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _liveRawAudioFeeds);
+            throw;
+        }
+
         _lastFfmpegError = null;
         _lastProxyError = null;
         Interlocked.Exchange(ref _rtmpProxy, null)?.Dispose();
-        RtmpLoopbackProxy proxy = new(s.RtmpUrl, s.RtmpKey, err =>
+        RtmpLoopbackProxy proxy;
+        try
         {
-            _lastProxyError = err;
-            Report("RTMP: " + err);
-        });
+            proxy = new(s.RtmpUrl, s.RtmpKey, err =>
+            {
+                _lastProxyError = err;
+                Report("RTMP: " + err);
+            });
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _liveRawAudioFeeds);
+            throw;
+        }
         Interlocked.Exchange(ref _rtmpProxy, proxy)?.Dispose();
         List<string> args;
         try
         {
-            args = BuildFfmpegArgumentList(s, rawSpec);
+            args = BuildFfmpegArgumentList(s, rawSpec, rawAudios);
         }
         catch
         {
             Interlocked.Exchange(ref _rtmpProxy, null)?.Dispose();
             Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _liveRawAudioFeeds);
             throw;
         }
         args.RemoveAt(args.Count - 1);
@@ -2255,12 +2427,14 @@ public sealed class NLStreamingService : IAsyncDisposable
         {
             Interlocked.Exchange(ref _rtmpProxy, null)?.Dispose();
             Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _liveRawAudioFeeds);
             throw new InvalidOperationException("ffmpeg no está instalado o no está en el PATH.");
         }
         catch
         {
             Interlocked.Exchange(ref _rtmpProxy, null)?.Dispose();
             Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _liveRawAudioFeeds);
             throw;
         }
 
@@ -2299,6 +2473,7 @@ public sealed class NLStreamingService : IAsyncDisposable
             string? remoteClosed = proxy.RemoteClosedNotice;
             Interlocked.Exchange(ref _rtmpProxy, null)?.Dispose();
             Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _liveRawAudioFeeds);
             if (_stoppingFfmpeg) return;
             _isLive = false;
             string? cause = !string.IsNullOrWhiteSpace(proxyErr)
@@ -2346,6 +2521,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         };
 
         Interlocked.Exchange(ref _recRawVideoFeed, null)?.Dispose();
+        DisposeAudioFeeds(ref _recRawAudioFeeds);
         RawVideoInputSpec? rawSpec = null;
         if (UsesFrameProvider(s))
         {
@@ -2354,14 +2530,32 @@ public sealed class NLStreamingService : IAsyncDisposable
             rawSpec = new RawVideoInputSpec(feed.Width, feed.Height, feed.LocalFfmpegUrl);
         }
 
-        List<string> args;
+        List<RawAudioInputSpec?>? rawAudios = null;
         try
         {
-            args = BuildFfmpegRecordingArgumentList(s, outputPath, rawSpec);
+            rawAudios = CreateAudioLoopbackFeeds(s, out List<RawAudioLoopbackFeed>? audioFeeds);
+            if (audioFeeds is { Count: > 0 })
+            {
+                List<RawAudioLoopbackFeed>? previousFeeds = Interlocked.Exchange(ref _recRawAudioFeeds, audioFeeds);
+                DisposeAudioFeedList(previousFeeds);
+            }
         }
         catch
         {
             Interlocked.Exchange(ref _recRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _recRawAudioFeeds);
+            throw;
+        }
+
+        List<string> args;
+        try
+        {
+            args = BuildFfmpegRecordingArgumentList(s, outputPath, rawSpec, rawAudios);
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _recRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _recRawAudioFeeds);
             throw;
         }
         foreach (string argument in args) info.ArgumentList.Add(argument);
@@ -2376,11 +2570,13 @@ public sealed class NLStreamingService : IAsyncDisposable
         catch (System.ComponentModel.Win32Exception)
         {
             Interlocked.Exchange(ref _recRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _recRawAudioFeeds);
             throw new InvalidOperationException("ffmpeg no está instalado o no está en el PATH.");
         }
         catch
         {
             Interlocked.Exchange(ref _recRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _recRawAudioFeeds);
             throw;
         }
 
@@ -2415,6 +2611,7 @@ public sealed class NLStreamingService : IAsyncDisposable
                 try { recStderrDone.Task.Wait(250); } catch { }
             }
             Interlocked.Exchange(ref _recRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _recRawAudioFeeds);
             if (_stoppingRecFfmpeg) return;
             _isRecording = false;
             string? recErr = _lastRecFfmpegError;
@@ -2461,6 +2658,75 @@ public sealed class NLStreamingService : IAsyncDisposable
         return new RawVideoLoopbackFeed(provider, evenW, evenH, s.Fps, initial, w, h);
     }
 
+    private List<RawAudioInputSpec?>? CreateAudioLoopbackFeeds(
+        NLStreamSettings s,
+        out List<RawAudioLoopbackFeed>? activeFeeds)
+    {
+        activeFeeds = null;
+        bool macAudioMuxed = OperatingSystem.IsMacOS() &&
+            !UsesFrameProvider(s) &&
+            s.VideoSource is NLStreamVideoSource.Desktop or NLStreamVideoSource.Camera;
+
+        var slots = new List<(string DeviceId, bool IsMicrophone)>();
+        if (s.AudioEnabled && !macAudioMuxed)
+            slots.Add((s.AudioDevice, false));
+        if (s.MicrophoneEnabled)
+            slots.Add((s.MicrophoneDevice, true));
+
+        if (slots.Count == 0)
+            return null;
+
+        NLStreamAudioSessionFactory? factory = _audioSessionFactory;
+        var specs = new List<RawAudioInputSpec?>(slots.Count);
+        var createdFeeds = new List<RawAudioLoopbackFeed>();
+
+        try
+        {
+            foreach ((string deviceId, bool isMic) in slots)
+            {
+                INLStreamAudioSession? session = factory?.Invoke(s, deviceId, isMic);
+                if (session is null)
+                {
+                    if (OperatingSystem.IsWindows() && IsManagedWindowsAudioDevice(deviceId, isMic))
+                    {
+                        throw new InvalidOperationException(
+                            "No hay proveedor de captura de audio Windows conectado para esta fuente.");
+                    }
+                    specs.Add(null);
+                    continue;
+                }
+
+                var feed = new RawAudioLoopbackFeed(session, sampleRate: 48000, channels: 2);
+                createdFeeds.Add(feed);
+                specs.Add(new RawAudioInputSpec(feed.SampleRate, feed.Channels, feed.LocalFfmpegUrl));
+            }
+        }
+        catch
+        {
+            DisposeAudioFeedList(createdFeeds);
+            throw;
+        }
+
+        if (createdFeeds.Count > 0)
+            activeFeeds = createdFeeds;
+        return specs;
+    }
+
+    private static void DisposeAudioFeeds(ref List<RawAudioLoopbackFeed>? slot)
+    {
+        List<RawAudioLoopbackFeed>? list = Interlocked.Exchange(ref slot, null);
+        DisposeAudioFeedList(list);
+    }
+
+    private static void DisposeAudioFeedList(List<RawAudioLoopbackFeed>? list)
+    {
+        if (list is null) return;
+        foreach (RawAudioLoopbackFeed feed in list)
+        {
+            try { feed.Dispose(); } catch { }
+        }
+    }
+
     private async Task StopFfmpegAsync()
     {
         Process? process = Interlocked.Exchange(ref _ffmpeg, null);
@@ -2491,6 +2757,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         {
             Interlocked.Exchange(ref _rtmpProxy, null)?.Dispose();
             Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+            DisposeAudioFeeds(ref _liveRawAudioFeeds);
             _stoppingFfmpeg = false;
             _isLive = false;
         }
@@ -2918,6 +3185,7 @@ public sealed class NLStreamingService : IAsyncDisposable
         }
         Interlocked.Exchange(ref _rtmpProxy, null)?.Dispose();
         Interlocked.Exchange(ref _liveRawVideoFeed, null)?.Dispose();
+        DisposeAudioFeeds(ref _liveRawAudioFeeds);
 
         Process? recFfmpeg = Interlocked.Exchange(ref _recFfmpeg, null);
         if (recFfmpeg is not null)
@@ -2930,6 +3198,7 @@ public sealed class NLStreamingService : IAsyncDisposable
             recFfmpeg.Dispose();
         }
         Interlocked.Exchange(ref _recRawVideoFeed, null)?.Dispose();
+        DisposeAudioFeeds(ref _recRawAudioFeeds);
 
         if (_obs is not null)
         {
@@ -3072,6 +3341,161 @@ public sealed class NLStreamingService : IAsyncDisposable
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             try { _cts.Cancel(); } catch (ObjectDisposedException) { }
             try { _listener.Stop(); } catch { }
+            _cts.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Servidor TCP loopback (127.0.0.1) que entrega PCM16LE estéreo (48 kHz) en vivo a ffmpeg
+    /// con pacing constante de 20 ms y relleno automático de silencio para evitar bloqueos o
+    /// cortes RTMP cuando el sistema o el teléfono están en silencio.
+    /// </summary>
+    internal sealed class RawAudioLoopbackFeed : IDisposable
+    {
+        private const int ChunkDurationMs = 20;
+        private const int MaxBufferedChunks = 10; // 200 ms máximo para mantener latencia acotada
+
+        private readonly INLStreamAudioSession _session;
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly object _ringGate = new();
+        private readonly byte[] _ring;
+        private readonly int _chunkBytes;
+        private readonly int _frameBytes;
+        private int _ringHead;
+        private int _ringCount;
+        private int _disposed;
+
+        public int SampleRate { get; }
+        public int Channels { get; }
+        public string LocalFfmpegUrl { get; }
+
+        public RawAudioLoopbackFeed(INLStreamAudioSession session, int sampleRate = 48000, int channels = 2)
+        {
+            _session = session ?? throw new ArgumentNullException(nameof(session));
+            SampleRate = sampleRate;
+            Channels = channels;
+            _frameBytes = checked(channels * 2);
+            _chunkBytes = checked((sampleRate * ChunkDurationMs / 1000) * _frameBytes);
+            _ring = new byte[checked(_chunkBytes * MaxBufferedChunks)];
+
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start(1);
+            int port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            LocalFfmpegUrl = $"tcp://127.0.0.1:{port}";
+            _ = Task.Run(() => ServeAsync(_cts.Token));
+        }
+
+        private void EnqueuePcm(ReadOnlySpan<byte> pcm)
+        {
+            if (pcm.IsEmpty || Volatile.Read(ref _disposed) != 0) return;
+            int aligned = (pcm.Length / _frameBytes) * _frameBytes;
+            if (aligned <= 0) return;
+
+            ReadOnlySpan<byte> data = pcm[..aligned];
+            if (data.Length > _ring.Length)
+                data = data[^_ring.Length..];
+
+            lock (_ringGate)
+            {
+                int overflow = (_ringCount + data.Length) - _ring.Length;
+                if (overflow > 0)
+                {
+                    int drop = ((overflow + _frameBytes - 1) / _frameBytes) * _frameBytes;
+                    if (drop >= _ringCount)
+                    {
+                        _ringHead = 0;
+                        _ringCount = 0;
+                    }
+                    else
+                    {
+                        _ringHead = (_ringHead + drop) % _ring.Length;
+                        _ringCount -= drop;
+                    }
+                }
+
+                int writePos = (_ringHead + _ringCount) % _ring.Length;
+                int first = Math.Min(data.Length, _ring.Length - writePos);
+                data[..first].CopyTo(_ring.AsSpan(writePos, first));
+                int remaining = data.Length - first;
+                if (remaining > 0)
+                    data.Slice(first, remaining).CopyTo(_ring.AsSpan(0, remaining));
+                _ringCount += data.Length;
+            }
+        }
+
+        private void DequeueChunk(byte[] destination)
+        {
+            int copied = 0;
+            lock (_ringGate)
+            {
+                int available = Math.Min(_ringCount, destination.Length);
+                if (available > 0)
+                {
+                    int first = Math.Min(available, _ring.Length - _ringHead);
+                    Buffer.BlockCopy(_ring, _ringHead, destination, 0, first);
+                    int remaining = available - first;
+                    if (remaining > 0)
+                        Buffer.BlockCopy(_ring, 0, destination, first, remaining);
+                    _ringHead = (_ringHead + available) % _ring.Length;
+                    _ringCount -= available;
+                    copied = available;
+                }
+            }
+            if (copied < destination.Length)
+                Array.Clear(destination, copied, destination.Length - copied);
+        }
+
+        private async Task ServeAsync(CancellationToken ct)
+        {
+            try
+            {
+                using TcpClient client = await _listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
+                client.NoDelay = true;
+                _listener.Stop();
+
+                _session.Start(EnqueuePcm);
+
+                using NetworkStream stream = client.GetStream();
+                byte[] outChunk = new byte[_chunkBytes];
+                var clock = Stopwatch.StartNew();
+                long chunkIndex = 0;
+
+                while (!ct.IsCancellationRequested)
+                {
+                    DequeueChunk(outChunk);
+                    await stream.WriteAsync(outChunk, ct).ConfigureAwait(false);
+                    chunkIndex++;
+
+                    double nextMs = chunkIndex * (double)ChunkDurationMs;
+                    double elapsedMs = clock.Elapsed.TotalMilliseconds;
+                    if (elapsedMs - nextMs > ChunkDurationMs * 10)
+                    {
+                        clock.Restart();
+                        chunkIndex = 0;
+                        continue;
+                    }
+
+                    int waitMs = (int)Math.Round(nextMs - elapsedMs);
+                    if (waitMs > 1)
+                        await Task.Delay(waitMs, ct).ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                try { _session.Dispose(); } catch { }
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            try { _cts.Cancel(); } catch (ObjectDisposedException) { }
+            try { _listener.Stop(); } catch { }
+            try { _session.Dispose(); } catch { }
             _cts.Dispose();
         }
     }

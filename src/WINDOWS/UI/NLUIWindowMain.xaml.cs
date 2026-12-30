@@ -1,3 +1,4 @@
+using NOVORA.Localization;
 using NOVORA.Model;
 using NOVORA.Service;
 using NOVORA.ViewModel;

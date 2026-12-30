@@ -27,25 +27,32 @@ public partial class NLUIWindowMain
             _automaticConnectionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             _automaticConnectionTimer.Tick += async (_, _) =>
             {
-                if (_closing) return;
-                QueueAutomaticUsb();
-                if (!_automaticUsbBusy && !_androidControlPreparing && !_androidLanRebinding &&
-                    _automaticUsbRecovery.Exhausted &&
-                    _automaticUsbRecovery.AuthorizationExpired(_androidControl?.IsAuthorized == true) &&
-                    _androidControl is not null)
+                try
                 {
-                    await StopAutomaticUsbAsync();
-                    if (!_closing) AndroidControlStatus.Text = "No se confirmó USB después de tres intentos. Reintenta o reconecta el cable.";
-                }
-                if (!_automaticUsbBusy && !_androidControlPreparing &&
-                    ShouldPrepareAutomaticUsb(_androidLanControl?.IsAuthorized == true) &&
-                    _automaticUsbRecovery.ShouldRetry(_androidControl?.IsAuthorized == true,
-                        _androidControl is null || _androidControl.IsClosed))
-                {
-                    _automaticUsb.Retry();
+                    if (_closing) return;
                     QueueAutomaticUsb();
+                    if (!_automaticUsbBusy && !_androidControlPreparing && !_androidLanRebinding &&
+                        _automaticUsbRecovery.Exhausted &&
+                        _automaticUsbRecovery.AuthorizationExpired(_androidControl?.IsAuthorized == true) &&
+                        _androidControl is not null)
+                    {
+                        await StopAutomaticUsbAsync();
+                        if (!_closing) AndroidControlStatus.Text = "No se confirmó USB después de tres intentos. Reintenta o reconecta el cable.";
+                    }
+                    if (!_automaticUsbBusy && !_androidControlPreparing &&
+                        ShouldPrepareAutomaticUsb(_androidLanControl?.IsAuthorized == true) &&
+                        _automaticUsbRecovery.ShouldRetry(_androidControl?.IsAuthorized == true,
+                            _androidControl is null || _androidControl.IsClosed))
+                    {
+                        _automaticUsb.Retry();
+                        QueueAutomaticUsb();
+                    }
+                    await RestoreAndroidTrustAsync();
                 }
-                await RestoreAndroidTrustAsync();
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[AutomaticUsb] Timer tick failed: {ex}");
+                }
             };
             _automaticConnectionTimer.Start();
             QueueAutomaticUsb();
