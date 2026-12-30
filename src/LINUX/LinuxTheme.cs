@@ -38,7 +38,7 @@ internal static class LinuxTheme
         ["#f87171"] = "#B3262E"
     };
 
-    private static readonly List<(WeakReference<SolidColorBrush> Brush, string DarkColor)> Brushes = [];
+    private static readonly Dictionary<string, SolidColorBrush> Brushes = new(StringComparer.OrdinalIgnoreCase);
     private static string _theme = Light;
 
     public static string Current => _theme;
@@ -65,14 +65,9 @@ internal static class LinuxTheme
 
         _theme = theme;
         ApplyAvaloniaTheme();
-        for (int index = Brushes.Count - 1; index >= 0; index--)
+        foreach ((string key, SolidColorBrush brush) in Brushes)
         {
-            if (!Brushes[index].Brush.TryGetTarget(out SolidColorBrush? brush))
-            {
-                Brushes.RemoveAt(index);
-                continue;
-            }
-            brush.Color = Color.Parse(LinuxVisualPalette.Resolve(Brushes[index].DarkColor, theme));
+            brush.Color = Color.Parse(LinuxVisualPalette.Resolve(key, theme));
         }
         Changed?.Invoke(null, EventArgs.Empty);
     }
@@ -117,8 +112,11 @@ internal static class LinuxTheme
     public static SolidColorBrush CreateBrush(string color)
     {
         string normalized = color.ToUpperInvariant();
-        var brush = new SolidColorBrush(Color.Parse(LinuxVisualPalette.Resolve(normalized, _theme)));
-        Brushes.Add((new WeakReference<SolidColorBrush>(brush), normalized));
+        if (!Brushes.TryGetValue(normalized, out SolidColorBrush? brush))
+        {
+            brush = new SolidColorBrush(Color.Parse(LinuxVisualPalette.Resolve(normalized, _theme)));
+            Brushes[normalized] = brush;
+        }
         return brush;
     }
 

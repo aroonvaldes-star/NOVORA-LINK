@@ -1507,9 +1507,33 @@ internal sealed class LinuxControlServer : IAsyncDisposable
         FileSharing: true,
         Capabilities: new { Version=1, FilesWireVersions=new[]{2} },
         ExIn: ExIn?.CaptureSnapshot(),
-        PendingPcFiles: _fileOutbox.Count);
+        PendingPcFiles: _fileOutbox.Count,
+        Acceleration: CaptureAcceleration());
 
         }
+    }
+
+    private ControlAcceleration CaptureAcceleration()
+    {
+        string requested = _visionSettings.Acceleration.ToString();
+        string selected = _visionSettings.HardwareBackend ?? requested;
+        string active = VisionRuntime?.DecoderBackend ?? "Unavailable";
+        bool confirmed = VisionRuntime is not null &&
+            !string.IsNullOrWhiteSpace(active) &&
+            !string.Equals(active, "Unavailable", StringComparison.OrdinalIgnoreCase);
+        bool fellBack = confirmed &&
+            !string.Equals(_visionSettings.Acceleration.ToString(), "Software", StringComparison.OrdinalIgnoreCase) &&
+            active.StartsWith("software", StringComparison.OrdinalIgnoreCase);
+        string evidence = confirmed
+            ? $"LinuxVisionRuntime decoder activo: {active}"
+            : "Sin sesión VisionEngine activa.";
+        return new ControlAcceleration(
+            Requested: requested,
+            Selected: selected,
+            Active: active,
+            Confirmed: confirmed,
+            Evidence: evidence,
+            FallbackReason: fellBack ? "Decodificación revertida a software." : null);
     }
 
     private static int ParseBitrate(string bitrate) => LinuxVisionSettings.ParseBitrate(bitrate);

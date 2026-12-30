@@ -271,8 +271,16 @@ public sealed partial class MainWindow : Window
         };
         _brandThemeButton.Click += (_, _) =>
         {
-            LinuxTheme.Apply(LinuxTheme.IsDark ? "Light" : "Dark");
-            _themeSelector.SelectedIndex = LinuxTheme.IsDark ? 1 : 0;
+            string targetTheme = LinuxTheme.IsDark ? LinuxTheme.Light : LinuxTheme.Dark;
+            int targetIndex = targetTheme == LinuxTheme.Dark ? 1 : 0;
+            if (_themeSelector.SelectedIndex != targetIndex)
+            {
+                _themeSelector.SelectedIndex = targetIndex;
+            }
+            else
+            {
+                ApplyAndSaveTheme(targetTheme);
+            }
         };
         windowButtons.Children.Add(_dynamicModeButton);
         windowButtons.Children.Add(_brandThemeButton);
@@ -956,6 +964,11 @@ public sealed partial class MainWindow : Window
         if (theme is null || theme == LinuxTheme.Current)
             return;
 
+        ApplyAndSaveTheme(theme);
+    }
+
+    private void ApplyAndSaveTheme(string theme)
+    {
         LinuxTheme.Apply(theme);
         try
         {

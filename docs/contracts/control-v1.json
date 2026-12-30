@@ -1,0 +1,129 @@
+{
+  "schema": "novora-control-contract/1",
+  "protocolVersion": 1,
+  "description": "Universal wire contract shared by LINK Control (Android) and NOVORA-LINK hosts (Windows, Linux, Rust).",
+  "framing": {
+    "header": "uint32_be_length",
+    "encoding": "utf-8 json",
+    "maxFrameBytes": 65536,
+    "transport": "TLS 1.2/1.3 with SHA-256 certificate pinning",
+    "tlsTargetHost": "NOVORA"
+  },
+  "ports": {
+    "usbControl": 27214,
+    "lanControl": 27215,
+    "lanDiscoveryUdp": 27216,
+    "linkDataRelay": 27184
+  },
+  "discovery": {
+    "protocol": "NOVORA-CONTROL-DISCOVER/2",
+    "nonceHexLength": 32,
+    "maxPacketBytes": 1024,
+    "forbidCredentialsInUdp": true,
+    "requirePeerHostMatchesSender": true
+  },
+  "relay": {
+    "defaultBaseUrl": "wss://novora-relay.aroonvaldes.workers.dev",
+    "hostEndpoint": "/host?code={room}",
+    "hostSecretHeader": "X-Novora-Host-Secret",
+    "peerJoinedMessage": "__NOVORA_PEER_JOINED__",
+    "resumeRoomPrefix": "resume-"
+  },
+  "authInvariants": {
+    "handshakeActions": ["pair", "pair.lan", "resume"],
+    "pairLanAllowedTransports": ["LAN"],
+    "pairLanCodeDigits": 6,
+    "pairSecretHexLength": 64,
+    "singleUseInvitation": true,
+    "constantTimeSecretCompare": true,
+    "requireVersion1": true,
+    "requirePositiveHelloId": true,
+    "requireMonotonicRequestId": true,
+    "forbidCodeAfterHandshake": true,
+    "trustEnrollRequiresFreshPairing": true,
+    "trustEnrollSingleUse": true,
+    "rejectUnknownActions": true
+  },
+  "canonicalValues": {
+    "audioOutputs": ["Pc", "Disabled"],
+    "presentationModes": ["Window", "Fullscreen"],
+    "transports": ["USB", "LAN", "REMOTE"]
+  },
+  "snapshotFields": {
+    "required": [
+      "Revision",
+      "PcName",
+      "PcVersion",
+      "Bitrate",
+      "Profile",
+      "AudioOutput",
+      "ActiveAudioOutput",
+      "VideoRunning",
+      "Bitrates",
+      "Profiles",
+      "AudioOutputs",
+      "Engines"
+    ],
+    "optional": [
+      "VideoSettings",
+      "Media",
+      "FileSharing",
+      "ExIn",
+      "Acceleration",
+      "Capabilities",
+      "AppUpdate",
+      "PendingPcFiles"
+    ]
+  },
+  "enginesFields": {
+    "required": [
+      "VideoCanStart",
+      "VideoCanStop",
+      "LinkCanStart",
+      "LinkCanStop",
+      "LinkRunning",
+      "LinkState",
+      "LinkMessage",
+      "DeviceName"
+    ],
+    "optional": [
+      "VideoState",
+      "VideoMessage",
+      "ExInState",
+      "ExInMessage",
+      "LinkCanTakeOver",
+      "VideoAuthorizationRequested",
+      "VideoTransport",
+      "VideoPhase",
+      "VideoDegraded",
+      "LinkTelemetry",
+      "VisionTelemetry",
+      "VideoAuthorizationRequestId",
+      "ExInCanStart"
+    ]
+  },
+  "androidClientActions": [
+    "get",
+    "trust.enroll",
+    "startLink",
+    "stopLink",
+    "link.speedtest",
+    "stopVideo",
+    "restartVideo",
+    "applyVideoSettings",
+    "capture",
+    "exin.start",
+    "exin.synchronize",
+    "file.pull.begin",
+    "file.pull.chunk",
+    "file.pull.end",
+    "file.pull.cancel"
+  ],
+  "platforms": {
+    "android": "src/ANDROID",
+    "windows": "src/WINDOWS",
+    "linux": "src/LINUX",
+    "rust": "src/RUST",
+    "relay": "src/RELAY"
+  }
+}

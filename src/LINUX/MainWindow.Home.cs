@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         var homeLinkStatus = Caption("", new Thickness(0, 0, 0, 2));
         homeLinkStatus.Bind(TextBlock.TextProperty, new Binding(nameof(TextBlock.Text)) { Source = _linkPageMessage });
         linkConnect.Children.Add(homeLinkStatus);
-        linkConnect.Children.Add(Caption("Conecta por USB o Wi-Fi, prepara la ruta y acepta el permiso en el teléfono.", new Thickness(0, 0, 0, 6)));
+        linkConnect.Children.Add(Caption("Conecta por USB, Wi-Fi o Datos móviles · Relay, prepara la ruta y acepta el permiso en el teléfono.", new Thickness(0, 0, 0, 6)));
         _linkPrepareButton.IsEnabled = true; _linkPrepareButton.Height = 38; _linkPrepareButton.MinWidth = 170;
         StylePrimaryButton(_linkPrepareButton);
         _linkPrepareButton.Click += (_, _) => _ = OpenConnectionSetupAsync(_linkRouteSelector.SelectedIndex switch

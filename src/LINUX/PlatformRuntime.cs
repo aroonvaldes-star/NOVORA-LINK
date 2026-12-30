@@ -21,41 +21,38 @@ internal static class PlatformRuntime
 
     public static string GetConfigDirectory()
     {
+        if (IsMacOS)
+            return Path.Combine(GetHomeDirectory(), "Library", "Application Support", "NOVORA-LINK");
+
         string? xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
         if (!string.IsNullOrWhiteSpace(xdg) && Path.IsPathFullyQualified(xdg))
             return Path.Combine(xdg, "novora-link-linux");
 
-        string home = GetHomeDirectory();
-        if (IsMacOS)
-            return Path.Combine(home, "Library", "Application Support", "NOVORA-LINK");
-
-        return Path.Combine(home, ".config", "novora-link-linux");
+        return Path.Combine(GetHomeDirectory(), ".config", "novora-link-linux");
     }
 
     public static string GetDataDirectory()
     {
+        if (IsMacOS)
+            return Path.Combine(GetHomeDirectory(), "Library", "Application Support", "NOVORA-LINK", "Data");
+
         string? xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         if (!string.IsNullOrWhiteSpace(xdg) && Path.IsPathFullyQualified(xdg))
             return Path.Combine(xdg, "NOVORA-LINK");
 
-        string home = GetHomeDirectory();
-        if (IsMacOS)
-            return Path.Combine(home, "Library", "Application Support", "NOVORA-LINK", "Data");
-
-        return Path.Combine(home, ".local", "share", "NOVORA-LINK");
+        return Path.Combine(GetHomeDirectory(), ".local", "share", "NOVORA-LINK");
     }
 
     public static string GetStateDirectory()
     {
+        if (IsMacOS)
+            return Path.Combine(GetHomeDirectory(), "Library", "Logs", "NOVORA-LINK");
+
         string? xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
         if (!string.IsNullOrWhiteSpace(xdg) && Path.IsPathFullyQualified(xdg))
             return Path.Combine(xdg, "novora-link-linux");
 
-        string home = GetHomeDirectory();
-        if (IsMacOS)
-            return Path.Combine(home, "Library", "Logs", "NOVORA-LINK");
-
-        return Path.Combine(home, ".local", "state", "novora-link-linux");
+        return Path.Combine(GetHomeDirectory(), ".local", "state", "novora-link-linux");
     }
 
     public static void ApplyPrivateDirectoryPermissions(string directory)

@@ -90,16 +90,19 @@ impl Drop for PendingBuffer<'_> {
             .telemetry
             .pending
             .lock()
-            .unwrap()
-            .buffers
-            .remove(&(index(self.domain, self.direction), self.id));
+            .ok()
+            .and_then(|mut pending| {
+                pending
+                    .buffers
+                    .remove(&(index(self.domain, self.direction), self.id))
+            });
         if let Some(buffer) = buffer {
-            append(
-                &mut self.telemetry.windows.lock().unwrap().windows
-                    [index(self.domain, self.direction)]
-                .queue_ages,
-                buffer.ready.elapsed(),
-            );
+            if let Ok(mut windows) = self.telemetry.windows.lock() {
+                append(
+                    &mut windows.windows[index(self.domain, self.direction)].queue_ages,
+                    buffer.ready.elapsed(),
+                );
+            }
         }
     }
 }

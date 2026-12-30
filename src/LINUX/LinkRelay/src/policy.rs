@@ -216,14 +216,14 @@ struct Waiter<'a> {
 }
 impl Drop for Waiter<'_> {
     fn drop(&mut self) {
-        let mut data = self.state.data.lock().unwrap();
-        if let Some(waiters) = data.waiters.get_mut(&self.key) {
-            waiters.retain(|&ticket| ticket != self.ticket);
-            if waiters.is_empty() {
-                data.waiters.remove(&self.key);
+        if let Ok(mut data) = self.state.data.lock() {
+            if let Some(waiters) = data.waiters.get_mut(&self.key) {
+                waiters.retain(|&ticket| ticket != self.ticket);
+                if waiters.is_empty() {
+                    data.waiters.remove(&self.key);
+                }
             }
         }
-        drop(data);
         self.state.serviced.notify_waiters();
     }
 }
