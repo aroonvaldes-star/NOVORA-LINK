@@ -41,7 +41,7 @@ impl ThemePalette {
             &spec.studio.theme_colors.light
         };
         let accent = parse_hex_color(&colors.accent).unwrap_or(if dark {
-            Color32::from_rgb(0x35, 0xD7, 0xE9)
+            Color32::from_rgb(0x24, 0x43, 0xE6)
         } else {
             Color32::from_rgb(0x24, 0x43, 0xE6)
         });
@@ -79,7 +79,7 @@ impl ThemePalette {
                 track: Color32::from_rgb(0x23, 0x2B, 0x3B),
                 input_bg: Color32::from_rgb(0x10, 0x15, 0x21),
                 console_bg: Color32::from_rgb(0x0A, 0x0E, 0x17),
-                primary_btn_text: Color32::from_rgb(0x06, 0x10, 0x1B),
+                primary_btn_text: Color32::WHITE,
             }
         } else {
             Self {

@@ -2,6 +2,30 @@ import { DurableObject } from "cloudflare:workers";
 
 export interface Env {
   RELAY_ROOM: DurableObjectNamespace<RelayRoom>;
+  RELAY_AUTH_TOKEN?: string;
+}
+
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX_REQUESTS = 30;
+const ipRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(ip: string): number {
+  const now = Date.now();
+  if (ipRateLimits.size > 4096) {
+    for (const [k, v] of ipRateLimits) {
+      if (v.resetAt <= now) ipRateLimits.delete(k);
+    }
+  }
+  const entry = ipRateLimits.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    ipRateLimits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return 0;
+  }
+  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+  }
+  entry.count += 1;
+  return 0;
 }
 
 type Role = "host" | "peer";
@@ -387,7 +411,31 @@ export default {
     }
 
     if (url.pathname !== "/host" && url.pathname !== "/peer") {
-      return new Response("NOVORA Relay", { status: 200 });
+      return new Response("Not Found", { status: 404 });
+    }
+
+    if (request.headers.get("Origin")) {
+      return new Response("Forbidden", { status: 403 });
+    }
+
+    const expectedAuth = env.RELAY_AUTH_TOKEN?.trim() ?? "";
+    if (expectedAuth.length > 0) {
+      const authHeader = request.headers.get("Authorization") ?? "";
+      const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      const tokenHeader = request.headers.get("X-Novora-Relay-Token")?.trim() ?? "";
+      const provided = bearer || tokenHeader;
+      if (!provided || !constantTimeEqual(provided, expectedAuth)) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+    }
+
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const retryAfter = checkRateLimit(clientIp);
+    if (retryAfter > 0) {
+      return new Response("Too Many Requests", {
+        status: 429,
+        headers: { "Retry-After": String(retryAfter) },
+      });
     }
 
     const code = url.searchParams.get("code")?.trim() ?? "";

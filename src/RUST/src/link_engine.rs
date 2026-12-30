@@ -678,7 +678,12 @@ pub async fn start_tunnel_speedtest(
         }
     }
 
-    let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(bind_ip), 0))
+    let effective_ip = if usb_serial.is_some() {
+        Ipv4Addr::LOCALHOST
+    } else {
+        bind_ip
+    };
+    let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(effective_ip), 0))
         .await
         .map_err(|e| format!("No se pudo abrir servidor SpeedTest: {}", e))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -687,7 +692,7 @@ pub async fn start_tunnel_speedtest(
         let _ = adb::add_usb_reverse(serial, port).await;
     }
 
-    let url = format!("http://{}:{}/", bind_ip, port);
+    let url = format!("http://{}:{}/", effective_ip, port);
     let (shut_tx, mut shut_rx) = watch::channel(false);
     if let Ok(mut g) = bridge.speedtest_shutdown.lock() {
         *g = Some(shut_tx);
@@ -780,11 +785,34 @@ async fn handle_speedtest_http(mut stream: TcpStream, bridge: LinkLiveBridge) ->
         let resp = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK";
         let _ = stream.write_all(resp.as_bytes()).await;
     } else if method == "POST" && path.starts_with("/upload") {
-        // Drain uploaded body quickly for uplink test
+        // Parse Content-Length and read exact remaining body bytes (avoid hanging until EOF on HTTP/1.1)
+        let header_end = header_buf[..n]
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .map(|pos| pos + 4)
+            .unwrap_or(n);
+        let header_text = String::from_utf8_lossy(&header_buf[..header_end]);
+        let content_length: usize = header_text
+            .lines()
+            .find_map(|line| {
+                let (k, v) = line.split_once(':')?;
+                if k.trim().eq_ignore_ascii_case("content-length") {
+                    v.trim().parse::<usize>().ok()
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(0);
+        let already_read = n.saturating_sub(header_end);
+        let mut remaining = content_length.saturating_sub(already_read);
         let mut tmp = vec![0u8; 32768];
-        let _ = tokio::time::timeout(Duration::from_secs(4), async {
-            while let Ok(read) = stream.read(&mut tmp).await {
-                if read == 0 { break; }
+        let _ = tokio::time::timeout(Duration::from_secs(10), async {
+            while remaining > 0 {
+                let to_read = remaining.min(tmp.len());
+                match stream.read(&mut tmp[..to_read]).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => remaining -= read,
+                }
             }
         })
         .await;

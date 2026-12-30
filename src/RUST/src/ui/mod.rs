@@ -173,7 +173,9 @@ impl eframe::App for NovoraUniversalApp {
                 if self.state.dynamic_mode {
                     draw_dynamic_mode_view(ui, &mut self.state, &palette);
                 } else {
-                    let _ = self.vision_tex.sync_from_bridge(ctx, &self.state);
+                    if self.state.vision.running || self.state.vision_window_open {
+                        let _ = self.vision_tex.sync_from_bridge(ctx, &self.state);
+                    }
                     draw_studio_tab_canvas(
                         ui,
                         &mut self.state,
@@ -208,15 +210,13 @@ impl eframe::App for NovoraUniversalApp {
         let anim_ms = self.state.layout.studio.anim_speed.max(100) as f32;
         let animating_tab = self.state.tab_changed_at.elapsed().as_secs_f32() * 1000.0 < anim_ms + 50.0;
         if animating_tab
-            || self.state.vision.running
+            || (self.state.vision_window_open && self.state.vision.running)
             || self.state.streaming.is_active()
             || self.state.gamepad_poller.physical.connected
-            || self.state.active_tab == "ExInEngine"
-            || self.state.active_tab == "Inicio"
         {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
         } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(120));
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
     }
 }

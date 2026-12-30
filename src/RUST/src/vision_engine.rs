@@ -6,6 +6,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -293,6 +294,7 @@ pub struct VisionLiveBridge {
     pub stream_tap_tx: Arc<StdMutex<Option<mpsc::UnboundedSender<EncodedVideoPacket>>>>,
     pub last_video_config: Arc<StdMutex<Option<(VideoCodec, Vec<u8>)>>>,
     shutdown_tx: Arc<StdMutex<Option<watch::Sender<bool>>>>,
+    session_gen: Arc<AtomicU64>,
 }
 
 impl VisionLiveBridge {
@@ -305,7 +307,16 @@ impl VisionLiveBridge {
             stream_tap_tx: Arc::new(StdMutex::new(None)),
             last_video_config: Arc::new(StdMutex::new(None)),
             shutdown_tx: Arc::new(StdMutex::new(None)),
+            session_gen: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    pub fn next_generation(&self) -> u64 {
+        self.session_gen.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    pub fn is_generation(&self, gen: u64) -> bool {
+        self.session_gen.load(Ordering::Acquire) == gen
     }
 
     pub fn attach_stream_tap(&self) -> (mpsc::UnboundedReceiver<EncodedVideoPacket>, Option<(VideoCodec, Vec<u8>)>) {
@@ -363,12 +374,16 @@ impl VisionLiveBridge {
         if let Ok(mut tx) = self.input_tx.lock() {
             *tx = None;
         }
+        if let Ok(mut f) = self.latest_frame.lock() {
+            *f = None;
+        }
         if let Ok(mut m) = self.metrics.lock() {
             m.connected = false;
             m.phase = "Detenido".to_string();
             m.fps = 0.0;
             m.bitrate_mbps = 0.0;
             m.audio_active = false;
+            m.frames_decoded = 0;
         }
     }
 
@@ -492,6 +507,7 @@ pub async fn start_real_usb_vision_session(
     };
     let offer_json = serde_json::to_string(&offer).map_err(|e| e.to_string())?;
 
+    let my_gen = bridge.next_generation();
     let (shut_tx, shut_rx) = watch::channel(false);
     if let Ok(mut g) = bridge.shutdown_tx.lock() {
         *g = Some(shut_tx);
@@ -539,18 +555,20 @@ pub async fn start_real_usb_vision_session(
             }
         };
 
-        for dev_port in [USB_DEVICE_VIDEO_PORT, USB_DEVICE_CONTROL_PORT, USB_DEVICE_AUDIO_PORT] {
-            let _ = adb::remove_usb_reverse(&usb_serial, dev_port).await;
-        }
-        if let Err(err) = res {
-            if let Ok(mut m) = bridge.metrics.lock() {
-                m.last_error = Some(err.clone());
-                m.phase = format!("Error VE USB: {}", err);
-                m.connected = false;
+        if bridge.is_generation(my_gen) {
+            for dev_port in [USB_DEVICE_VIDEO_PORT, USB_DEVICE_CONTROL_PORT, USB_DEVICE_AUDIO_PORT] {
+                let _ = adb::remove_usb_reverse(&usb_serial, dev_port).await;
             }
-            on_status(format!("VisionEngine USB finalizó: {}", err));
+            if let Err(err) = res {
+                if let Ok(mut m) = bridge.metrics.lock() {
+                    m.last_error = Some(err.clone());
+                    m.phase = format!("Error VE USB: {}", err);
+                    m.connected = false;
+                }
+                on_status(format!("VisionEngine USB finalizó: {}", err));
+            }
+            bridge.stop();
         }
-        bridge.stop();
     });
 
     Ok(PreparedVisionSession {
@@ -664,6 +682,7 @@ pub async fn start_real_lan_vision_session(
     };
 
     let offer_json = serde_json::to_string(&offer).map_err(|e| e.to_string())?;
+    let my_gen = bridge.next_generation();
     let (shut_tx, shut_rx) = watch::channel(false);
     if let Ok(mut g) = bridge.shutdown_tx.lock() {
         *g = Some(shut_tx);
@@ -691,15 +710,17 @@ pub async fn start_real_lan_vision_session(
         )
         .await;
 
-        if let Err(err) = res {
-            if let Ok(mut m) = bridge.metrics.lock() {
-                m.last_error = Some(err.clone());
-                m.phase = format!("Error VE LAN: {}", err);
-                m.connected = false;
+        if bridge.is_generation(my_gen) {
+            if let Err(err) = res {
+                if let Ok(mut m) = bridge.metrics.lock() {
+                    m.last_error = Some(err.clone());
+                    m.phase = format!("Error VE LAN: {}", err);
+                    m.connected = false;
+                }
+                on_status(format!("VisionEngine LAN finalizó: {}", err));
             }
-            on_status(format!("VisionEngine LAN finalizó: {}", err));
+            bridge.stop();
         }
-        bridge.stop();
     });
 
     Ok(PreparedVisionSession {
@@ -1002,6 +1023,7 @@ impl ActiveDecoder {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
+            .kill_on_drop(true)
             .spawn()
             .map_err(|e| format!("No se pudo iniciar FFmpeg ({}): {}", backend, e))?;
 
@@ -1262,6 +1284,7 @@ async fn run_audio_stream<S: tokio::io::AsyncRead + Unpin>(
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
+        .kill_on_drop(true)
         .spawn()
         .ok();
     let mut stdin_opt = child_opt.as_mut().and_then(|c| c.stdin.take());

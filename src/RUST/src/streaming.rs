@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -50,6 +51,7 @@ pub struct LiveStreamTelemetry {
 pub struct StreamingBridge {
     pub telemetry: Arc<StdMutex<LiveStreamTelemetry>>,
     shutdown_tx: Arc<StdMutex<Option<watch::Sender<bool>>>>,
+    session_gen: Arc<AtomicU64>,
 }
 
 impl StreamingBridge {
@@ -62,7 +64,16 @@ impl StreamingBridge {
                 ..Default::default()
             })),
             shutdown_tx: Arc::new(StdMutex::new(None)),
+            session_gen: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    pub fn next_generation(&self) -> u64 {
+        self.session_gen.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    pub fn is_generation(&self, gen: u64) -> bool {
+        self.session_gen.load(Ordering::Acquire) == gen
     }
 
     pub fn is_active(&self) -> bool {
@@ -361,6 +372,7 @@ pub fn launch_real_stream(
     on_status: Arc<dyn Fn(String, bool) + Send + Sync>,
 ) {
     stream_bridge.stop();
+    let my_gen = stream_bridge.next_generation();
     let (shut_tx, shut_rx) = watch::channel(false);
     if let Ok(mut g) = stream_bridge.shutdown_tx.lock() {
         *g = Some(shut_tx);
@@ -383,36 +395,38 @@ pub fn launch_real_stream(
             }
         };
 
-        if let Err(err) = res {
-            if let Ok(mut t) = stream_bridge.telemetry.lock() {
-                t.active = false;
-                t.fps = 0.0;
-                t.bitrate_kbps = 0.0;
-                t.health_label = "Error".to_string();
-                t.status_note = err.clone();
-                t.last_error = Some(err.clone());
-            }
-            on_status(err, false);
-        } else {
-            if let Ok(mut t) = stream_bridge.telemetry.lock() {
-                t.active = false;
-                t.fps = 0.0;
-                t.bitrate_kbps = 0.0;
-                t.health_label = "Detenido".to_string();
-                if t.output_path.is_some() {
-                    t.status_note = format!(
-                        "Grabación guardada: {}",
-                        t.output_path.as_deref().unwrap_or("")
-                    );
-                } else {
-                    t.status_note = "Emisión detenida correctamente.".to_string();
+        if stream_bridge.is_generation(my_gen) {
+            if let Err(err) = res {
+                if let Ok(mut t) = stream_bridge.telemetry.lock() {
+                    t.active = false;
+                    t.fps = 0.0;
+                    t.bitrate_kbps = 0.0;
+                    t.health_label = "Error".to_string();
+                    t.status_note = err.clone();
+                    t.last_error = Some(err.clone());
                 }
+                on_status(err, false);
+            } else {
+                if let Ok(mut t) = stream_bridge.telemetry.lock() {
+                    t.active = false;
+                    t.fps = 0.0;
+                    t.bitrate_kbps = 0.0;
+                    t.health_label = "Detenido".to_string();
+                    if t.output_path.is_some() {
+                        t.status_note = format!(
+                            "Grabación guardada: {}",
+                            t.output_path.as_deref().unwrap_or("")
+                        );
+                    } else {
+                        t.status_note = "Emisión detenida correctamente.".to_string();
+                    }
+                }
+                on_status("LIVE / REC detenido correctamente.".to_string(), true);
             }
-            on_status("LIVE / REC detenido correctamente.".to_string(), true);
-        }
 
-        if let Ok(mut g) = stream_bridge.shutdown_tx.lock() {
-            *g = None;
+            if let Ok(mut g) = stream_bridge.shutdown_tx.lock() {
+                *g = None;
+            }
         }
     });
 }
