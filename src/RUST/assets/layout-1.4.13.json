@@ -22,7 +22,7 @@
     },
     "themeColors": {
       "dark": {
-        "accent": "#35D7E9",
+        "accent": "#2443E6",
         "green": "#2ED192",
         "imgBright": 100,
         "imgContrast": 104
@@ -308,7 +308,7 @@
           "body": "Valores en vivo y pruebas recibidas por este enlace; se reinician al cambiar o detener la sesión.",
           "button": "",
           "x": 488,
-          "y": -8,
+          "y": 0,
           "w": 471,
           "h": 224,
           "anim": "lift"

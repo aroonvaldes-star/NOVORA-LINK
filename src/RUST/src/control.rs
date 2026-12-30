@@ -95,6 +95,8 @@ pub struct DiscoveryPacket {
     pub code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub peer: Option<LanPeer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,6 +131,14 @@ pub struct ControlEngines {
     pub video_authorization_requested: bool,
     pub video_authorization_request_id: i64,
     pub video_transport: String,
+    #[serde(default)]
+    pub link_can_take_over: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub video_phase: String,
+    #[serde(default)]
+    pub video_degraded: bool,
+    #[serde(default)]
+    pub ex_in_can_start: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,9 +149,37 @@ pub struct ControlVideoSettings {
     pub resolutions: Vec<ControlOption>,
     pub frame_rates: Vec<ControlOption>,
     pub monitor: String,
+    pub monitors: Vec<ControlOption>,
     pub can_apply_together: bool,
     pub presentation_mode: String,
+    pub presentation_modes: Vec<ControlOption>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ControlVideoChanges {
+    pub profile: String,
+    pub bitrate: String,
+    pub resolution: String,
+    pub fps: String,
+    pub audio: String,
+    #[serde(default)]
+    pub monitor: String,
+    #[serde(default)]
+    pub presentation_mode: String,
+}
+
+const ALLOWED_BITRATES: &[&str] = &["4M", "8M", "12M", "20M"];
+const ALLOWED_PROFILES: &[&str] = &[
+    "Automatic",
+    "Competitive",
+    "Balanced",
+    "Quality",
+    "Smooth",
+    "Software",
+];
+const ALLOWED_RESOLUTIONS: &[i32] = &[480, 720, 960, 1080, 1280, 1440, 1600, 1920, 2160];
+const ALLOWED_FPS: &[i32] = &[15, 24, 30, 45, 60];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -159,6 +197,10 @@ pub struct ControlSnapshot {
     pub audio_outputs: Vec<ControlOption>,
     pub engines: ControlEngines,
     pub video_settings: ControlVideoSettings,
+    #[serde(default)]
+    pub file_sharing: bool,
+    #[serde(default)]
+    pub pending_pc_files: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -250,9 +292,7 @@ impl ControlIdentity {
             key_der_hex: hex::encode(&key_der),
             trusted_devices: Vec::new(),
         };
-        if let Ok(json) = serde_json::to_string_pretty(&persisted) {
-            let _ = fs::write(&path, json);
-        }
+        let _ = crate::storage::write_json_atomic("universal-trust.json", &persisted, true);
 
         Ok(Self {
             cert_der,
@@ -295,10 +335,18 @@ impl ControlIdentity {
     }
 
     pub async fn authenticate(&self, device_id: &str, token: &str) -> bool {
+        if device_id.is_empty() || token.is_empty() {
+            return false;
+        }
         let hash = sha256_upper_hex(token.as_bytes());
         let list = self.trusted.lock().await;
         list.iter()
-            .any(|e| e.device_id == device_id && e.token_hash == hash)
+            .any(|e| e.device_id == device_id && constant_time_eq(e.token_hash.as_bytes(), hash.as_bytes()))
+    }
+
+    pub async fn is_trusted(&self, device_id: &str) -> bool {
+        let list = self.trusted.lock().await;
+        list.iter().any(|e| e.device_id == device_id)
     }
 
     pub async fn revoke_all_trusted(&self) -> usize {
@@ -314,15 +362,12 @@ impl ControlIdentity {
     }
 
     fn save_trusted(&self, entries: &[TrustedDeviceEntry]) {
-        let path = config_dir().join("universal-trust.json");
         let persisted = PersistedIdentity {
             cert_der_hex: hex::encode(&self.cert_der),
             key_der_hex: hex::encode(&self.key_der),
             trusted_devices: entries.to_vec(),
         };
-        if let Ok(json) = serde_json::to_string_pretty(&persisted) {
-            let _ = fs::write(path, json);
-        }
+        let _ = crate::storage::write_json_atomic("universal-trust.json", &persisted, true);
     }
 }
 
@@ -332,9 +377,20 @@ pub fn sha256_upper_hex(data: &[u8]) -> String {
     hex::encode_upper(hasher.finalize())
 }
 
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 pub fn generate_pairing_code() -> String {
     let mut rng = rand::thread_rng();
-    format!("{:06}", rng.gen_range(100_000..=999_999))
+    format!("{:06}", rng.gen_range(0..=999_999))
 }
 
 pub fn generate_secret_hex() -> String {
@@ -438,8 +494,8 @@ pub fn make_snapshot(
         pc_version: "1.4.13".to_string(),
         bitrate: push.bitrate.clone(),
         profile: push.profile.clone(),
-        audio_output: if push.audio_enabled { "PC" } else { "Mute" }.to_string(),
-        active_audio_output: if push.audio_enabled { "PC" } else { "Mute" }.to_string(),
+        audio_output: if push.audio_enabled { "Pc" } else { "Disabled" }.to_string(),
+        active_audio_output: if push.audio_enabled { "Pc" } else { "Disabled" }.to_string(),
         video_running: vision_running,
         bitrates: vec![
             ControlOption { value: "4M".into(), label: "4 Mb/s".into() },
@@ -456,9 +512,8 @@ pub fn make_snapshot(
             ControlOption { value: "Software".into(), label: "Software".into() },
         ],
         audio_outputs: vec![
-            ControlOption { value: "PC".into(), label: "Audio en PC".into() },
-            ControlOption { value: "Phone".into(), label: "Audio en Teléfono".into() },
-            ControlOption { value: "Mute".into(), label: "Silenciado".into() },
+            ControlOption { value: "Pc".into(), label: "Audio en PC".into() },
+            ControlOption { value: "Disabled".into(), label: "Desactivado".into() },
         ],
         engines: ControlEngines {
             video_can_start: !vision_running,
@@ -479,11 +534,15 @@ pub fn make_snapshot(
             } else {
                 "VisionEngine listo.".to_string()
             },
-            ex_in_state: "Ready".to_string(),
-            ex_in_message: "ExInEngine listo.".to_string(),
+            ex_in_state: "NotDetected".to_string(),
+            ex_in_message: "ExInEngine remoto no está disponible en esta compilación Rust.".to_string(),
             video_authorization_requested: push.video_requested,
             video_authorization_request_id: push.video_request_id,
             video_transport: transport.to_string(),
+            link_can_take_over: false,
+            video_phase: if vision_running { "Active" } else { "Idle" }.to_string(),
+            video_degraded: false,
+            ex_in_can_start: false,
         },
         video_settings: ControlVideoSettings {
             resolution: push.max_size.to_string(),
@@ -497,9 +556,19 @@ pub fn make_snapshot(
                 .map(|f| ControlOption { value: f.to_string(), label: format!("{} FPS", f) })
                 .collect(),
             monitor: "0".to_string(),
+            monitors: vec![ControlOption {
+                value: "0".into(),
+                label: "Monitor principal".into(),
+            }],
             can_apply_together: true,
             presentation_mode: "Window".to_string(),
+            presentation_modes: vec![ControlOption {
+                value: "Window".into(),
+                label: "Ventana".into(),
+            }],
         },
+        file_sharing: false,
+        pending_pc_files: 0,
     }
 }
 
@@ -512,7 +581,7 @@ pub async fn run_control_host(
     port: u16,
     transport: String,
     pairing_code: Arc<Mutex<(String, String, i64)>>,
-    push_rx: watch::Receiver<ControlPushState>,
+    push_tx: watch::Sender<ControlPushState>,
     vision_bridge: VisionLiveBridge,
     link_bridge: LinkLiveBridge,
     mut shutdown_rx: watch::Receiver<bool>,
@@ -555,7 +624,14 @@ pub async fn run_control_host(
                                 if !is_private_ipv4(v4) { continue; }
                             }
                             if let Ok(query) = serde_json::from_slice::<DiscoveryPacket>(&buf[..n]) {
-                                if query.protocol == DISCOVERY_NAME && query.nonce.len() == 32 && query.peer.is_none() {
+                                let valid_nonce = query.nonce.len() == 32
+                                    && query.nonce.bytes().all(|b| b.is_ascii_hexdigit());
+                                if query.protocol == DISCOVERY_NAME
+                                    && valid_nonce
+                                    && query.code.is_none()
+                                    && query.peer.is_none()
+                                    && query.pairing.is_none()
+                                {
                                     // Announce exact local interface IP that routes back to the phone!
                                     let announce_ip = route_ipv4_for(src).unwrap_or(fallback_ip);
                                     let reply = DiscoveryPacket {
@@ -568,6 +644,7 @@ pub async fn run_control_host(
                                             port,
                                             fingerprint: fp.clone(),
                                         }),
+                                        pairing: None,
                                     };
                                     if let Ok(payload) = serde_json::to_vec(&reply) {
                                         let _ = udp.send_to(&payload, src).await;
@@ -604,7 +681,8 @@ pub async fn run_control_host(
                 let transport_clone = transport.clone();
                 let bridge_clone = vision_bridge.clone();
                 let link_clone = link_bridge.clone();
-                let mut push_sub = push_rx.clone();
+                let push_tx_clone = push_tx.clone();
+                let mut push_sub = push_tx.subscribe();
                 let mut shut_sub = shutdown_rx.clone();
                 let on_event = on_event.clone();
 
@@ -616,52 +694,103 @@ pub async fn run_control_host(
                     let Ok(Ok(mut tls)) = tls_res else { return };
 
                     let Ok(hello) = read_frame::<_, ControlRequest>(&mut tls).await else { return };
-                    let (authorized, dev_name) = match hello.action.as_str() {
-                        "pair" | "pair.lan" => {
-                            let (expected_code, expected_secret, expires) = pairing.lock().await.clone();
+                    if hello.version != PROTOCOL_VERSION
+                        || hello.id <= 0
+                        || hello.action.is_empty()
+                        || hello.action.len() > 64
+                    {
+                        let _ = write_frame(
+                            &mut tls,
+                            &ControlReply {
+                                version: PROTOCOL_VERSION,
+                                id: hello.id,
+                                success: false,
+                                message: "Solicitud de control no válida.".to_string(),
+                                snapshot: None,
+                                trusted_pc: None,
+                                value: None,
+                            },
+                        )
+                        .await;
+                        return;
+                    }
+
+                    let (paired, resumed, dev_name, mut active_device_id) = match hello.action.as_str() {
+                        "pair.lan" if transport_clone == "LAN" => {
                             let provided = hello.code.clone().unwrap_or_default();
-                            let ok = !provided.is_empty()
-                                && (provided == expected_code || provided.eq_ignore_ascii_case(&expected_secret))
-                                && unix_now() <= expires;
+                            let valid_shape = provided.len() == 6
+                                && provided.bytes().all(|b| b.is_ascii_digit());
+                            let ok = if valid_shape {
+                                let mut guard = pairing.lock().await;
+                                let (ref expected_code, _, expires) = *guard;
+                                let matched = !expected_code.is_empty()
+                                    && unix_now() <= expires
+                                    && constant_time_eq(provided.as_bytes(), expected_code.as_bytes());
+                                if matched {
+                                    // Single-use invitation consumption (matches Windows & Linux).
+                                    *guard = (String::new(), String::new(), 0);
+                                }
+                                matched
+                            } else {
+                                false
+                            };
                             if ok {
                                 let name = hello.value.unwrap_or_else(|| format!("Android {}", remote.ip()));
                                 on_event(
                                     format!("LINK Control conectado por {}: {}", transport_clone, name),
                                     Some(name.clone()),
                                 );
-                                (true, name)
+                                (true, false, name, None)
                             } else {
-                                (false, String::new())
+                                (false, false, String::new(), None)
+                            }
+                        }
+                        "pair" => {
+                            let provided = hello.code.clone().unwrap_or_default();
+                            let valid_shape = provided.len() == 64
+                                && provided.bytes().all(|b| b.is_ascii_hexdigit());
+                            let ok = if valid_shape {
+                                let mut guard = pairing.lock().await;
+                                let (_, ref expected_secret, expires) = *guard;
+                                let provided_hash = sha256_upper_hex(provided.as_bytes());
+                                let expected_hash = sha256_upper_hex(expected_secret.as_bytes());
+                                let matched = expected_secret.len() == 64
+                                    && unix_now() <= expires
+                                    && constant_time_eq(provided_hash.as_bytes(), expected_hash.as_bytes());
+                                if matched {
+                                    // Single-use invitation consumption (matches Windows & Linux).
+                                    *guard = (String::new(), String::new(), 0);
+                                }
+                                matched
+                            } else {
+                                false
+                            };
+                            if ok {
+                                let name = hello.value.unwrap_or_else(|| format!("Android {}", remote.ip()));
+                                on_event(
+                                    format!("LINK Control conectado por {}: {}", transport_clone, name),
+                                    Some(name.clone()),
+                                );
+                                (true, false, name, None)
+                            } else {
+                                (false, false, String::new(), None)
                             }
                         }
                         "resume" => {
                             let dev_id = hello.value.clone().unwrap_or_default();
                             let tok = hello.code.clone().unwrap_or_default();
-                            if identity.authenticate(&dev_id, &tok).await {
+                            if !dev_id.is_empty() && identity.authenticate(&dev_id, &tok).await {
                                 let name = format!("LINK Control ({})", remote.ip());
                                 on_event(format!("Sesión reanudada desde {}", name), Some(name.clone()));
-                                (true, name)
+                                (false, true, name, Some(dev_id))
                             } else {
-                                (false, String::new())
+                                (false, false, String::new(), None)
                             }
                         }
-                        "auth" => {
-                            let raw_val = hello.value.unwrap_or_default();
-                            let mut parts = raw_val.splitn(2, ':');
-                            let dev_id = parts.next().unwrap_or("");
-                            let tok = parts.next().unwrap_or("");
-                            if identity.authenticate(dev_id, tok).await {
-                                let name = format!("LINK Control ({})", remote.ip());
-                                on_event(format!("Sesión autorizada desde {}", name), Some(name.clone()));
-                                (true, name)
-                            } else {
-                                (false, String::new())
-                            }
-                        }
-                        _ => (false, String::new()),
+                        _ => (false, false, String::new(), None),
                     };
 
-                    if !authorized {
+                    if !(paired || resumed) {
                         let _ = write_frame(
                             &mut tls,
                             &ControlReply {
@@ -700,7 +829,9 @@ pub async fn run_control_host(
                     )
                     .await;
 
-                    // Persistent bidirectional session loop
+                    // Persistent bidirectional session loop with strict protocol invariants
+                    let mut last_id = hello.id;
+                    let mut enrollment_used = false;
                     loop {
                         tokio::select! {
                             _ = shut_sub.changed() => break,
@@ -728,20 +859,110 @@ pub async fn run_control_host(
                             }
                             req_res = read_frame::<_, ControlRequest>(&mut tls) => {
                                 let Ok(req) = req_res else { break };
+                                if req.version != PROTOCOL_VERSION
+                                    || req.id <= last_id
+                                    || req.code.is_some()
+                                    || req.action.is_empty()
+                                    || req.action.len() > 64
+                                {
+                                    let _ = write_frame(
+                                        &mut tls,
+                                        &ControlReply {
+                                            version: PROTOCOL_VERSION,
+                                            id: req.id,
+                                            success: false,
+                                            message: "Secuencia de control no válida.".to_string(),
+                                            snapshot: None,
+                                            trusted_pc: None,
+                                            value: None,
+                                        },
+                                    )
+                                    .await;
+                                    break;
+                                }
+                                last_id = req.id;
+
+                                if let Some(ref dev_id) = active_device_id {
+                                    if !identity.is_trusted(dev_id).await {
+                                        let _ = write_frame(
+                                            &mut tls,
+                                            &ControlReply {
+                                                version: PROTOCOL_VERSION,
+                                                id: req.id,
+                                                success: false,
+                                                message: "La confianza del dispositivo fue revocada.".to_string(),
+                                                snapshot: None,
+                                                trusted_pc: None,
+                                                value: None,
+                                            },
+                                        )
+                                        .await;
+                                        break;
+                                    }
+                                }
+
                                 let st = push_sub.borrow().clone();
-                                let reply = handle_authorized_request(
-                                    req,
-                                    &dev_name,
-                                    &transport_clone,
-                                    conn_local_ip,
-                                    port,
-                                    &identity,
-                                    &st,
-                                    &bridge_clone,
-                                    &link_clone,
-                                    &on_event,
-                                )
-                                .await;
+                                let reply = if req.action == "trust.enroll" {
+                                    if !paired || enrollment_used {
+                                        ControlReply {
+                                            version: PROTOCOL_VERSION,
+                                            id: req.id,
+                                            success: false,
+                                            message: "Recordar dispositivo requiere un enlace nuevo y solo se permite una vez.".to_string(),
+                                            snapshot: Some(make_snapshot(&dev_name, &transport_clone, &st, bridge_clone.is_active(), &link_clone)),
+                                            trusted_pc: None,
+                                            value: None,
+                                        }
+                                    } else {
+                                        let name = req.value.unwrap_or_else(|| dev_name.to_string());
+                                        let (dev_id, token) = identity.enroll_device(&name).await;
+                                        enrollment_used = true;
+                                        active_device_id = Some(dev_id.clone());
+                                        ControlReply {
+                                            version: PROTOCOL_VERSION,
+                                            id: req.id,
+                                            success: true,
+                                            message: "Dispositivo registrado.".to_string(),
+                                            snapshot: Some(make_snapshot(&dev_name, &transport_clone, &st, bridge_clone.is_active(), &link_clone)),
+                                            trusted_pc: Some(TrustedPc {
+                                                pc_name: hostname(),
+                                                host: conn_local_ip.to_string(),
+                                                port,
+                                                fingerprint: identity.fingerprint.clone(),
+                                                device_id: dev_id,
+                                                token,
+                                                transport: transport_clone.clone(),
+                                            }),
+                                            value: None,
+                                        }
+                                    }
+                                } else if matches!(req.action.as_str(), "pair" | "pair.lan" | "resume")
+                                    || req.action.starts_with("trust.")
+                                {
+                                    ControlReply {
+                                        version: PROTOCOL_VERSION,
+                                        id: req.id,
+                                        success: false,
+                                        message: "Acción de confianza no permitida en sesión activa.".to_string(),
+                                        snapshot: Some(make_snapshot(&dev_name, &transport_clone, &st, bridge_clone.is_active(), &link_clone)),
+                                        trusted_pc: None,
+                                        value: None,
+                                    }
+                                } else {
+                                    handle_authorized_request(
+                                        req,
+                                        &dev_name,
+                                        &transport_clone,
+                                        conn_local_ip,
+                                        &identity,
+                                        &st,
+                                        &push_tx_clone,
+                                        &bridge_clone,
+                                        &link_clone,
+                                        &on_event,
+                                    )
+                                    .await
+                                };
                                 if write_frame(&mut tls, &reply).await.is_err() {
                                     break;
                                 }
@@ -759,15 +980,111 @@ pub async fn run_control_host(
     Ok(())
 }
 
+fn apply_control_setting_change(
+    action: &str,
+    value: Option<&str>,
+    req_revision: i64,
+    current: &ControlPushState,
+) -> Result<(ControlPushState, String), String> {
+    if req_revision != current.revision {
+        return Err("Los ajustes cambiaron en PC. Consulta el estado actualizado y vuelve a aplicar.".to_string());
+    }
+    let mut next = current.clone();
+    match action {
+        "applyVideoSettings" => {
+            let raw = value.ok_or_else(|| "Ajustes vacíos.".to_string())?;
+            let changes: ControlVideoChanges = serde_json::from_str(raw)
+                .map_err(|_| "Formato de ajustes de vídeo inválido.".to_string())?;
+            if !ALLOWED_BITRATES.contains(&changes.bitrate.as_str()) {
+                return Err("Bitrate no admitido por esta PC.".to_string());
+            }
+            if !ALLOWED_PROFILES.contains(&changes.profile.as_str()) {
+                return Err("Perfil no admitido por esta PC.".to_string());
+            }
+            let size = changes
+                .resolution
+                .parse::<i32>()
+                .ok()
+                .filter(|v| ALLOWED_RESOLUTIONS.contains(v))
+                .ok_or_else(|| "Resolución no admitida por esta PC.".to_string())?;
+            let fps = changes
+                .fps
+                .parse::<i32>()
+                .ok()
+                .filter(|v| ALLOWED_FPS.contains(v))
+                .ok_or_else(|| "FPS no admitidos por esta PC.".to_string())?;
+            if !matches!(changes.audio.as_str(), "Pc" | "Disabled") {
+                return Err("Salida de audio no admitida por esta PC.".to_string());
+            }
+            next.bitrate = changes.bitrate;
+            next.profile = changes.profile;
+            next.max_size = size;
+            next.fps = fps;
+            next.audio_enabled = changes.audio == "Pc";
+            next.revision += 1;
+            Ok((next, "Ajustes guardados para la siguiente captura.".to_string()))
+        }
+        "bitrate" => {
+            let v = value.ok_or_else(|| "Falta valor de bitrate.".to_string())?;
+            if !ALLOWED_BITRATES.contains(&v) {
+                return Err("Bitrate no admitido por esta PC.".to_string());
+            }
+            next.bitrate = v.to_string();
+            next.revision += 1;
+            Ok((next, "Bitrate actualizado.".to_string()))
+        }
+        "profile" => {
+            let v = value.ok_or_else(|| "Falta valor de perfil.".to_string())?;
+            if !ALLOWED_PROFILES.contains(&v) {
+                return Err("Perfil no admitido por esta PC.".to_string());
+            }
+            next.profile = v.to_string();
+            next.revision += 1;
+            Ok((next, "Perfil actualizado.".to_string()))
+        }
+        "resolution" => {
+            let v = value
+                .and_then(|s| s.parse::<i32>().ok())
+                .filter(|n| ALLOWED_RESOLUTIONS.contains(n))
+                .ok_or_else(|| "Resolución no admitida por esta PC.".to_string())?;
+            next.max_size = v;
+            next.revision += 1;
+            Ok((next, "Resolución actualizada.".to_string()))
+        }
+        "fps" => {
+            let v = value
+                .and_then(|s| s.parse::<i32>().ok())
+                .filter(|n| ALLOWED_FPS.contains(n))
+                .ok_or_else(|| "FPS no admitidos por esta PC.".to_string())?;
+            next.fps = v;
+            next.revision += 1;
+            Ok((next, "FPS actualizados.".to_string()))
+        }
+        "audio" => {
+            let v = value.ok_or_else(|| "Falta valor de audio.".to_string())?;
+            if !matches!(v, "Pc" | "Disabled") {
+                return Err("Salida de audio no admitida por esta PC.".to_string());
+            }
+            next.audio_enabled = v == "Pc";
+            next.revision += 1;
+            Ok((
+                next,
+                "Salida de audio guardada para la siguiente captura.".to_string(),
+            ))
+        }
+        _ => Err(format!("Acción '{}' no admitida.", action)),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn handle_authorized_request(
     req: ControlRequest,
     dev_name: &str,
     transport: &str,
     bind_ip: Ipv4Addr,
-    port: u16,
     identity: &ControlIdentity,
     st: &ControlPushState,
+    push_tx: &watch::Sender<ControlPushState>,
     bridge: &VisionLiveBridge,
     link_bridge: &LinkLiveBridge,
     on_event: &Arc<dyn Fn(String, Option<String>) + Send + Sync>,
@@ -782,28 +1099,95 @@ async fn handle_authorized_request(
             trusted_pc: None,
             value: None,
         },
-        "trust.enroll" => {
-            let name = req.value.unwrap_or_else(|| dev_name.to_string());
-            let (dev_id, token) = identity.enroll_device(&name).await;
-            ControlReply {
-                version: PROTOCOL_VERSION,
-                id: req.id,
-                success: true,
-                message: "Dispositivo registrado.".to_string(),
-                snapshot: Some(make_snapshot(dev_name, transport, st, bridge.is_active(), link_bridge)),
-                trusted_pc: Some(TrustedPc {
-                    pc_name: hostname(),
-                    host: bind_ip.to_string(),
-                    port,
-                    fingerprint: identity.fingerprint.clone(),
-                    device_id: dev_id,
-                    token,
-                    transport: transport.to_string(),
-                }),
-                value: None,
+        "applyVideoSettings" | "bitrate" | "profile" | "resolution" | "fps" | "audio" => {
+            let current = push_tx.borrow().clone();
+            match apply_control_setting_change(&req.action, req.value.as_deref(), req.revision, &current) {
+                Ok((updated, msg)) => {
+                    let _ = push_tx.send(updated.clone());
+                    on_event(msg.clone(), None);
+                    ControlReply {
+                        version: PROTOCOL_VERSION,
+                        id: req.id,
+                        success: true,
+                        message: msg,
+                        snapshot: Some(make_snapshot(dev_name, transport, &updated, bridge.is_active(), link_bridge)),
+                        trusted_pc: None,
+                        value: None,
+                    }
+                }
+                Err(err) => ControlReply {
+                    version: PROTOCOL_VERSION,
+                    id: req.id,
+                    success: false,
+                    message: err,
+                    snapshot: Some(make_snapshot(dev_name, transport, &current, bridge.is_active(), link_bridge)),
+                    trusted_pc: None,
+                    value: None,
+                },
             }
         }
+        "capture" | "startRecording" | "stopRecording" => ControlReply {
+            version: PROTOCOL_VERSION,
+            id: req.id,
+            success: false,
+            message: "Captura y grabación remota aún no están implementadas en este host Rust.".to_string(),
+            snapshot: Some(make_snapshot(dev_name, transport, st, bridge.is_active(), link_bridge)),
+            trusted_pc: None,
+            value: None,
+        },
+        "file.pull.begin"
+        | "file.pull.chunk"
+        | "file.pull.end"
+        | "file.pull.cancel"
+        | "file.begin"
+        | "file.chunk"
+        | "file.end"
+        | "file.cancel"
+        | "files.acquire"
+        | "files.cancelLease" => ControlReply {
+            version: PROTOCOL_VERSION,
+            id: req.id,
+            success: false,
+            message: "La transferencia de archivos no está habilitada en este host Rust.".to_string(),
+            snapshot: Some(make_snapshot(dev_name, transport, st, bridge.is_active(), link_bridge)),
+            trusted_pc: None,
+            value: None,
+        },
+        "network.capabilities" | "network.policy" => ControlReply {
+            version: PROTOCOL_VERSION,
+            id: req.id,
+            success: false,
+            message: "Negociación network.capabilities / mobileDataV1 aún no está disponible en este host Rust.".to_string(),
+            snapshot: Some(make_snapshot(dev_name, transport, st, bridge.is_active(), link_bridge)),
+            trusted_pc: None,
+            value: None,
+        },
+        "exin.start" | "exin.mode" | "exin.synchronize" => ControlReply {
+            version: PROTOCOL_VERSION,
+            id: req.id,
+            success: false,
+            message: "ExInEngine remoto aún no está disponible en este host Rust.".to_string(),
+            snapshot: Some(make_snapshot(dev_name, transport, st, bridge.is_active(), link_bridge)),
+            trusted_pc: None,
+            value: None,
+        },
         "startLink" => {
+            let link_transport = match req.value.as_deref() {
+                None => transport.to_string(),
+                Some("USB") => "USB".to_string(),
+                Some("LAN") => "LAN".to_string(),
+                Some(_) => {
+                    return ControlReply {
+                        version: PROTOCOL_VERSION,
+                        id: req.id,
+                        success: false,
+                        message: "La acción de motor no acepta ese valor de transporte.".to_string(),
+                        snapshot: Some(make_snapshot(dev_name, transport, st, bridge.is_active(), link_bridge)),
+                        trusted_pc: None,
+                        value: None,
+                    };
+                }
+            };
             let ev_cb = on_event.clone();
             let status_cb: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |msg| {
                 ev_cb(msg, None);
@@ -812,7 +1196,7 @@ async fn handle_authorized_request(
                 link_bridge.clone(),
                 identity.clone(),
                 bind_ip,
-                transport.to_string(),
+                link_transport.clone(),
                 st.usb_serial.clone(),
                 status_cb,
             )
@@ -822,7 +1206,7 @@ async fn handle_authorized_request(
                     version: PROTOCOL_VERSION,
                     id: req.id,
                     success: true,
-                    message: if transport == "LAN" {
+                    message: if link_transport == "LAN" {
                         "LinkEngine LAN preparado. Android abrirá el canal DATA TLS autenticado.".to_string()
                     } else {
                         "LinkEngine USB preparado. Esperando túnel DATA en tcp:27184.".to_string()
@@ -835,7 +1219,7 @@ async fn handle_authorized_request(
                     version: PROTOCOL_VERSION,
                     id: req.id,
                     success: false,
-                    message: format!("No se pudo iniciar LinkEngine por {}: {}", transport, err),
+                    message: format!("No se pudo iniciar LinkEngine por {}: {}", link_transport, err),
                     snapshot: Some(make_snapshot(dev_name, transport, st, bridge.is_active(), link_bridge)),
                     trusted_pc: None,
                     value: None,
@@ -960,7 +1344,7 @@ async fn handle_authorized_request(
                 },
             }
         }
-        "stopVideo" | "restartVideo" => {
+        "stopVideo" => {
             bridge.stop();
             on_event("VisionEngine detenido desde LINK Control.".to_string(), None);
             ControlReply {
@@ -973,11 +1357,84 @@ async fn handle_authorized_request(
                 value: None,
             }
         }
+        "restartVideo" => {
+            if !bridge.is_active() {
+                return ControlReply {
+                    version: PROTOCOL_VERSION,
+                    id: req.id,
+                    success: false,
+                    message: "El video está detenido. Inícialo en PC antes de reiniciarlo.".to_string(),
+                    snapshot: Some(make_snapshot(dev_name, transport, st, false, link_bridge)),
+                    trusted_pc: None,
+                    value: None,
+                };
+            }
+            bridge.stop();
+            let lan_req = transport == "LAN";
+            let ev_cb = on_event.clone();
+            let status_cb: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |msg| {
+                ev_cb(msg, None);
+            });
+            let result = if lan_req {
+                vision_engine::start_real_lan_vision_session(
+                    bridge.clone(),
+                    identity.clone(),
+                    bind_ip,
+                    parse_bitrate_bps(&st.bitrate),
+                    st.max_size,
+                    st.fps,
+                    st.audio_enabled,
+                    st.hw_preference.clone(),
+                    status_cb,
+                )
+                .await
+            } else {
+                match st.usb_serial.clone() {
+                    Some(serial) => {
+                        vision_engine::start_real_usb_vision_session(
+                            bridge.clone(),
+                            serial,
+                            parse_bitrate_bps(&st.bitrate),
+                            st.max_size,
+                            st.fps,
+                            st.audio_enabled,
+                            st.hw_preference.clone(),
+                            status_cb,
+                        )
+                        .await
+                    }
+                    None => Err("No se encontró serial ADB activo para VisionEngine USB.".to_string()),
+                }
+            };
+            match result {
+                Ok(prepared) => {
+                    on_event("VisionEngine reiniciado desde LINK Control.".to_string(), None);
+                    ControlReply {
+                        version: PROTOCOL_VERSION,
+                        id: req.id,
+                        success: true,
+                        message: "VisionEngine reiniciado; esperando flujo de pantalla autorizado.".to_string(),
+                        snapshot: Some(make_snapshot(dev_name, transport, st, true, link_bridge)),
+                        trusted_pc: None,
+                        value: Some(prepared.offer_json),
+                    }
+                }
+                Err(err) => ControlReply {
+                    version: PROTOCOL_VERSION,
+                    id: req.id,
+                    success: false,
+                    message: format!("No se pudo reiniciar VisionEngine: {}", err),
+                    snapshot: Some(make_snapshot(dev_name, transport, st, false, link_bridge)),
+                    trusted_pc: None,
+                    value: None,
+                },
+            }
+        }
         _ => ControlReply {
             version: PROTOCOL_VERSION,
             id: req.id,
-            success: true,
-            message: format!("Acción '{}' aplicada.", req.action),
+            success: false,
+            message: format!("Acción '{}' no implementada en este host Rust.", req.action),
             snapshot: Some(make_snapshot(dev_name, transport, st, bridge.is_active(), link_bridge)),
             trusted_pc: None,
             value: None,
@@ -994,6 +1451,42 @@ mod tests {
         let code = generate_pairing_code();
         assert_eq!(code.len(), 6);
         assert!(code.chars().all(|c| c.is_ascii_digit()));
+    }
+
+    #[test]
+    fn constant_time_compare_checks_length_and_bytes() {
+        assert!(constant_time_eq(b"123456", b"123456"));
+        assert!(!constant_time_eq(b"123456", b"123457"));
+        assert!(!constant_time_eq(b"12345", b"123456"));
+    }
+
+    #[test]
+    fn snapshot_uses_canonical_audio_values() {
+        let push = ControlPushState::default();
+        let bridge = LinkLiveBridge::new();
+        let snap = make_snapshot("Pixel", "LAN", &push, false, &bridge);
+        assert_eq!(snap.audio_output, "Pc");
+        assert_eq!(snap.active_audio_output, "Pc");
+        let vals: Vec<&str> = snap.audio_outputs.iter().map(|o| o.value.as_str()).collect();
+        assert_eq!(vals, vec!["Pc", "Disabled"]);
+    }
+
+    #[test]
+    fn setting_changes_enforce_revision_and_allowlists() {
+        let st = ControlPushState::default();
+        assert!(apply_control_setting_change("bitrate", Some("8M"), st.revision + 1, &st).is_err());
+        assert!(apply_control_setting_change("audio", Some("Mute"), st.revision, &st).is_err());
+        let (updated, _) = apply_control_setting_change("audio", Some("Disabled"), st.revision, &st).unwrap();
+        assert!(!updated.audio_enabled);
+        assert_eq!(updated.revision, st.revision + 1);
+        let raw = r#"{"Profile":"Competitive","Bitrate":"20M","Resolution":"1440","Fps":"60","Audio":"Pc","Monitor":"0","PresentationMode":"Window"}"#;
+        let (batch, _) = apply_control_setting_change("applyVideoSettings", Some(raw), updated.revision, &updated).unwrap();
+        assert_eq!(batch.profile, "Competitive");
+        assert_eq!(batch.bitrate, "20M");
+        assert_eq!(batch.max_size, 1440);
+        assert_eq!(batch.fps, 60);
+        assert!(batch.audio_enabled);
+        assert_eq!(batch.revision, updated.revision + 1);
     }
 
     #[tokio::test]

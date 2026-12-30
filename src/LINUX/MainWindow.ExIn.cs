@@ -217,7 +217,7 @@ public sealed partial class MainWindow
         paddles.Children.Add(SectionTitle("Mapeo de paletas"));
         var eliteWarning = new Border
         {
-            Background = Brush("#2A2210"),
+            Background = Brush("#3a2a19"),
             BorderBrush = Brush("#D97706"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),

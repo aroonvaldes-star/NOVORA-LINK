@@ -12,6 +12,8 @@ public sealed partial class MainWindow
     private StackPanel? _connectionPanel;
     private StackPanel? _usbSetupPanel;
     private StackPanel? _lanSetupPanel;
+    private TextBlock? _lanSetupTitle;
+    private TextBlock? _lanSetupCaption;
     private async Task OpenConnectionSetupAsync(string transport)
     {
         try
@@ -37,10 +39,22 @@ public sealed partial class MainWindow
                 }
             }
             bool isMobile = transport == "MOBILE";
+            // LinuxControlHost only supports "USB" and "LAN" (Relay runs over the LAN control server).
             _host.SelectTransport(isMobile ? "LAN" : transport);
             if (_connectionPanel is null) BuildConnectionSetup();
             _usbSetupPanel!.IsVisible = transport == "USB";
             _lanSetupPanel!.IsVisible = transport is "LAN" or "MOBILE";
+            if (_lanSetupTitle is not null && _lanSetupCaption is not null)
+            {
+                _lanSetupTitle.Text = isMobile ? "Por Datos móviles · Relay" : "Por LAN / Wi-Fi";
+                _lanSetupCaption.Text = isMobile
+                    ? "Conecta el teléfono por datos móviles (4G/5G) mediante el Relay seguro de NOVORA, compara la huella e ingresa el código."
+                    : "Conecta ambos al mismo Wi-Fi, compara la huella e ingresa el código.";
+            }
+            if (isMobile)
+            {
+                SetMessage("Datos móviles · Relay: inicia el servicio y empareja LINK Control con el código seguro.");
+            }
             if(_connectionWindow is null)
             {
                 var dialog=new Window
@@ -85,8 +99,10 @@ public sealed partial class MainWindow
         _usbSetupPanel.Children.Add(_adbRefreshButton);
         _usbSetupPanel.Children.Add(_adbStatus);
         _lanSetupPanel=new StackPanel { Spacing=12 };
-        _lanSetupPanel.Children.Add(SectionTitle("Por LAN / Wi-Fi"));
-        _lanSetupPanel.Children.Add(Caption("Conecta ambos al mismo Wi-Fi, compara la huella e ingresa el código."));
+        _lanSetupTitle = SectionTitle("Por LAN / Wi-Fi");
+        _lanSetupCaption = Caption("Conecta ambos al mismo Wi-Fi, compara la huella e ingresa el código.");
+        _lanSetupPanel.Children.Add(_lanSetupTitle);
+        _lanSetupPanel.Children.Add(_lanSetupCaption);
         _lanSetupPanel.Children.Add(BuildNetworkControls());
         _lanSetupPanel.Children.Add(_settingsHostStatus);
         _lanSetupPanel.Children.Add(BuildPairingPanel());

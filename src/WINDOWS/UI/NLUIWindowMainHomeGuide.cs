@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 
 namespace NOVORA;
@@ -22,15 +23,22 @@ public partial class NLUIWindowMain
 
     private async void HomePerformanceSession_Changed14(object sender, RoutedEventArgs e)
     {
-        _performanceSession14 = (sender as System.Windows.Controls.CheckBox)?.IsChecked == true;
-        if (_shellInitialized14)
+        try
         {
-            var settings = _settingsService.Load();
-            settings.PerformanceSessionEnabled = _performanceSession14;
-            _settingsService.Save(settings);
+            _performanceSession14 = (sender as System.Windows.Controls.CheckBox)?.IsChecked == true;
+            if (_shellInitialized14)
+            {
+                var settings = _settingsService.Load();
+                settings.PerformanceSessionEnabled = _performanceSession14;
+                _settingsService.Save(settings);
+            }
+            if (!_performanceSession14) return;
+            VisionTelemetryExpander14.IsExpanded = false;
+            await DisableExperimentalNetworkForBaselineAsync();
         }
-        if (!_performanceSession14) return;
-        VisionTelemetryExpander14.IsExpanded = false;
-        await DisableExperimentalNetworkForBaselineAsync();
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[HomeGuide] HomePerformanceSession_Changed14 error: {ex}");
+        }
     }
 }

@@ -255,9 +255,11 @@ internal sealed class NLAndroidVideoEncoder : MediaCodec.Callback, IAsyncDisposa
 
         try { _codec.Stop(); } catch { }
         try { InputSurface.Release(); } catch { }
-        _codec.Release();
-        _codec.Dispose();
-        _callbackThread.QuitSafely();
+        try { _codec.Release(); } catch { }
+        try { _codec.Dispose(); } catch { }
+        try { _callbackThread.QuitSafely(); } catch { }
+        try { _callbackHandler.Dispose(); } catch { }
+        try { _callbackThread.Dispose(); } catch { }
         return ValueTask.CompletedTask;
     }
 }

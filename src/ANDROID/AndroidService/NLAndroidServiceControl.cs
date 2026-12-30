@@ -104,10 +104,15 @@ public sealed partial class NLAndroidServiceControl : Service
         else if (intent?.Action == StopVideoAction) _ = SendNotificationCommandAsync("stopVideo");
         else if (intent?.Action == MediaAction && intent.GetStringExtra(MediaExtra) is "startRecording" or "stopRecording")
             _ = SendNotificationCommandAsync(intent.GetStringExtra(MediaExtra)!);
-        else if (intent?.Action == SendFilesAction) StartBackgroundFileTransfer(intent);
+        else if (intent?.Action == SendFilesAction)
+        {
+            if (!_foreground) BeginForeground();
+            StartBackgroundFileTransfer(intent);
+        }
         else if (intent?.Action == CancelFilesAction) CancelBackgroundFileTransfer();
         else if (intent?.Action == UsbBootstrapAction)
         {
+            if (!_foreground) BeginForeground();
             string text = intent.GetStringExtra(UsbBootstrapExtra) ?? "";
             intent.RemoveExtra(UsbBootstrapExtra);
             _ = ConnectAutomaticUsbAsync(text);
@@ -426,13 +431,15 @@ public sealed partial class NLAndroidServiceControl : Service
 
     private async Task RecoverAsync(NLControlTrustedPc peer, CancellationTokenSource cancellation, long operation)
     {
+        const int maxAttempts = 20;
+        bool preservePeerForNetwork = false;
         try
         {
-            // NOVORA_DYNAMIC_CONNECTION_V1: LINK Control keeps trying while it runs in foreground;
-            // «Desconectar», forgetting the PC or a rejected identity end the recovery.
-            for (int attempt = 0; ; attempt++)
+            // NOVORA_DYNAMIC_CONNECTION_V1: cap consecutive retries to avoid draining battery
+            // when away from the PC's Wi-Fi; NetworkCallback.OnAvailable resumes recovery.
+            for (int attempt = 0; attempt < maxAttempts; attempt++)
             {
-                RecoveryMessage = $"Reconectando con {SafeName(peer.PcName)} · intento {attempt + 1}";
+                RecoveryMessage = $"Reconectando con {SafeName(peer.PcName)} · intento {attempt + 1}/{maxAttempts}";
                 RenderNotification();
                 StatusChanged?.Invoke(this, EventArgs.Empty);
                 await Task.Delay(RecoveryDelay(attempt), cancellation.Token);
@@ -451,6 +458,11 @@ public sealed partial class NLAndroidServiceControl : Service
                 catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException or System.Net.WebSockets.WebSocketException or System.OperationCanceledException or ObjectDisposedException)
                 { if (cancellation.IsCancellationRequested) return; }
             }
+            if (operation == _operation && _foreground && !_destroyed)
+            {
+                preservePeerForNetwork = true;
+                RecoveryMessage = $"Sin conexión con {SafeName(peer.PcName)}. Se reintentará al detectar red.";
+            }
         }
         catch (System.OperationCanceledException) { }
         catch (Exception)
@@ -460,7 +472,7 @@ public sealed partial class NLAndroidServiceControl : Service
             if (operation == _operation)
             {
                 _retrying = false;
-                _recoveryPeer = Session.Current.Phase == NLControlSessionPhase.Connected ? peer : null;
+                _recoveryPeer = (Session.Current.Phase == NLControlSessionPhase.Connected || preservePeerForNetwork) ? peer : null;
                 _recovery = null;
                 RenderNotification();
                 StatusChanged?.Invoke(this, EventArgs.Empty);
@@ -572,15 +584,19 @@ public sealed partial class NLAndroidServiceControl : Service
                             throw new InvalidDataException("SHA-256 no coincide.");
                         await target.CommitAsync(offset, actualShaBytes, CancellationToken.None).ConfigureAwait(false);
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        Android.Util.Log.Warn("NLAndroidServiceControl", $"Error al recibir archivo pendiente desde PC ({meta.Name}): {ex.Message}");
                         if (target is not null) { try { await target.AbortAsync(CancellationToken.None).ConfigureAwait(false); } catch { } }
                         try { await Session.SendAsync("file.pull.cancel", System.Text.Json.JsonSerializer.Serialize(new NLControlFileMessage(meta.Id))).ConfigureAwait(false); } catch { }
                         break;
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Android.Util.Log.Warn("NLAndroidServiceControl", $"Error en ciclo de recepción de archivos desde PC: {ex.Message}");
+            }
             finally { Volatile.Write(ref _pullingPcFiles, 0); }
         });
     }
@@ -729,6 +745,12 @@ public sealed partial class NLAndroidServiceControl : Service
             var previous = owner._network;
             owner._network = network;
             if (previous is not null && !previous.Equals(network)) owner.LoseLan();
+            else if (owner.Session.Current.Phase == NLControlSessionPhase.Lost && !owner._retrying && owner._foreground && owner._recoveryPeer is { } peer)
+            {
+                owner._retrying = true;
+                owner._recovery = new CancellationTokenSource();
+                _ = owner.RecoverAsync(peer, owner._recovery, owner._operation);
+            }
         });
         public override void OnLost(AndroidNetNetwork network) => owner.Post(() =>
         {

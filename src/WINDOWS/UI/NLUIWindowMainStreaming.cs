@@ -42,11 +42,15 @@ public partial class NLUIWindowMain
     private int _streamVeHeight14;
     private long _streamVeSeq14;
     private IReadOnlyList<NLStreamVideoSourceOption> _streamDiscoveredSources14 = Array.Empty<NLStreamVideoSourceOption>();
+    private IReadOnlyList<NLStreamAudioSourceOption> _streamDiscoveredAudio14 = Array.Empty<NLStreamAudioSourceOption>();
     private readonly Dictionary<NLStreamVideoSource, string> _streamLastSourceInputs14 = new();
     private readonly Dictionary<NLStreamVideoSource, string> _streamLastSourceLabels14 = new();
     private NLStreamVideoSource _streamCurrentVideoSource14 = NLStreamVideoSource.VisionEngine;
     private const string StreamSavedFallbackTag14 = " [guardada · no detectada]";
     private bool _syncingStreamVideoSource14;
+    private bool _syncingStreamAudio14;
+    private string _streamSelectedAudioDevice14 = "";
+    private string _streamSelectedMicDevice14 = NLStreamingService.WindowsMicDefaultDevice;
     private bool _syncingStreamProfile14;
     private IReadOnlyList<NLStreamProfile> _streamProfiles14 = Array.Empty<NLStreamProfile>();
     private bool _streamActionBusy14;
@@ -87,6 +91,7 @@ public partial class NLUIWindowMain
     private void InitializeStreaming14()
     {
         _streaming14.SetVisionEngineFrameProvider(TryGetWindowsVisionStreamFrame14);
+        _streaming14.SetAudioSessionFactory(CreateWindowsStreamAudioSession14);
         _streaming14.StatusChanged += message => Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_closing) return;
@@ -118,7 +123,8 @@ public partial class NLUIWindowMain
         Closing += OnWindowClosingStopStreamPreview14;
         Closed += OnWindowClosedStopStreamPreview14;
 
-        RefreshDiscoveredVideoSources14(announce: false);
+        _ = RefreshDiscoveredVideoSourcesAsync14(announce: false);
+        RefreshDiscoveredAudioSources14(announce: false);
         LoadStreamingSettings14();
         UpdateStreamingPanels14();
         UpdateStreamingState14();
@@ -128,17 +134,44 @@ public partial class NLUIWindowMain
             StartStreamingPreview14();
     }
 
+    private INLStreamAudioSession? CreateWindowsStreamAudioSession14(
+        NLStreamSettings settings,
+        string deviceId,
+        bool isMicrophone) =>
+        NLWindowsAudioCapture.CreateSession(
+            settings,
+            deviceId,
+            isMicrophone,
+            () => _visionEngineVE?.RuntimeVE?.AudioVE,
+            warning => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_closing)
+                    ShowTopMessage14("Streaming (audio): " + warning, NLUIMessageKind14.Warning);
+            })));
+
     private void LoadStreamingSettings14()
     {
         if (!_streamSettingsStore14.Exists)
         {
+            _streamSettings14 = _streamSettings14 with { AudioEnabled = true };
+            ApplyStreamingAudioToUi14(_streamSettings14);
             RefreshStreamProfiles14(Array.Empty<NLStreamProfile>(), "");
             return;
         }
         try
         {
             NLStreamSettingsCatalog catalog = _streamSettingsStore14.LoadCatalog();
-            ApplyStreamingSettingsToUi14(catalog.Active);
+            NLStreamSettings active = catalog.Active;
+            // Migrar una sola vez configuraciones guardadas en Windows antes de existir controles de audio en LIVE/REC.
+            if (!catalog.AudioConfigured &&
+                !active.AudioEnabled &&
+                !active.MicrophoneEnabled &&
+                string.IsNullOrWhiteSpace(active.AudioDevice) &&
+                string.IsNullOrWhiteSpace(active.MicrophoneDevice))
+            {
+                active = active with { AudioEnabled = true };
+            }
+            ApplyStreamingSettingsToUi14(active);
             RefreshStreamProfiles14(catalog.Profiles, catalog.ActiveProfileName);
         }
         catch (Exception ex)
@@ -184,7 +217,185 @@ public partial class NLUIWindowMain
             _syncingStreamVideoSource14 = false;
         }
         PopulateVideoSourceControls14();
+        ApplyStreamingAudioToUi14(saved);
         UpdateStreamingPanels14();
+    }
+
+    private void ApplyStreamingAudioToUi14(NLStreamSettings saved)
+    {
+        _streamSelectedAudioDevice14 = saved.AudioDevice?.Trim() ?? "";
+        _streamSelectedMicDevice14 = string.IsNullOrWhiteSpace(saved.MicrophoneDevice)
+            ? NLStreamingService.WindowsMicDefaultDevice
+            : saved.MicrophoneDevice.Trim();
+
+        _syncingStreamAudio14 = true;
+        try
+        {
+            if (StreamAudioEnabled14 is not null)
+                StreamAudioEnabled14.IsChecked = saved.AudioEnabled;
+            if (StreamMicEnabled14 is not null)
+                StreamMicEnabled14.IsChecked = saved.MicrophoneEnabled;
+        }
+        finally
+        {
+            _syncingStreamAudio14 = false;
+        }
+        PopulateAudioSourceControls14();
+    }
+
+    private void StreamRefreshAudioButton14_Click(object sender, RoutedEventArgs e) =>
+        RefreshDiscoveredAudioSources14(announce: true);
+
+    private void RefreshDiscoveredAudioSources14(bool announce)
+    {
+        bool veAudioActive = _visionEngineVE?.RuntimeVE?.AudioVE?.StatusVE.State == NOVORA.VisionEngine.Audio.VEAudioStates.Streaming;
+        _streamDiscoveredAudio14 = NLWindowsAudioCapture.DiscoverAudioSources(veAudioActive);
+        PopulateAudioSourceControls14();
+        if (announce)
+        {
+            int outputs = _streamDiscoveredAudio14.Count(a => a.IsMonitor);
+            int mics = _streamDiscoveredAudio14.Count(a => !a.IsMonitor);
+            ShowTopMessage14($"Audio actualizado: {outputs} fuente(s) de salida y {mics} micrófono(s).");
+        }
+    }
+
+    private void PopulateAudioSourceControls14()
+    {
+        if (StreamAudioOutputSelector14 is null || StreamAudioInputSelector14 is null)
+            return;
+
+        var outputs = _streamDiscoveredAudio14.Where(a => a.IsMonitor).ToList();
+        if (outputs.Count == 0)
+        {
+            outputs.Add(new NLStreamAudioSourceOption(
+                "",
+                "Automático (Teléfono en VisionEngine / Audio del PC)",
+                "Selección inteligente de audio",
+                IsMonitor: true,
+                IsRunning: true,
+                IsDefaultSinkMonitor: true));
+        }
+
+        var inputs = _streamDiscoveredAudio14.Where(a => !a.IsMonitor).ToList();
+        if (inputs.Count == 0)
+        {
+            inputs.Add(new NLStreamAudioSourceOption(
+                NLStreamingService.WindowsMicDefaultDevice,
+                "Micrófono predeterminado de Windows",
+                "WASAPI · entrada predeterminada",
+                IsMonitor: false,
+                IsRunning: true));
+        }
+
+        int outIdx = ResolveAudioListIndex14(outputs, _streamSelectedAudioDevice14);
+        int inIdx = ResolveAudioListIndex14(inputs, _streamSelectedMicDevice14);
+
+        _syncingStreamAudio14 = true;
+        try
+        {
+            StreamAudioOutputSelector14.ItemsSource = outputs;
+            StreamAudioOutputSelector14.SelectedIndex = outIdx;
+            if (outIdx >= 0 && outIdx < outputs.Count)
+                _streamSelectedAudioDevice14 = outputs[outIdx].DeviceId;
+
+            StreamAudioInputSelector14.ItemsSource = inputs;
+            StreamAudioInputSelector14.SelectedIndex = inIdx;
+            if (inIdx >= 0 && inIdx < inputs.Count)
+                _streamSelectedMicDevice14 = inputs[inIdx].DeviceId;
+        }
+        finally
+        {
+            _syncingStreamAudio14 = false;
+        }
+
+        UpdateAudioControlsState14();
+    }
+
+    private static int ResolveAudioListIndex14(List<NLStreamAudioSourceOption> list, string desiredDeviceId)
+    {
+        string clean = desiredDeviceId?.Trim() ?? "";
+        int exact = list.FindIndex(a => string.Equals(a.DeviceId, clean, StringComparison.OrdinalIgnoreCase));
+        if (exact >= 0) return exact;
+
+        if (!string.IsNullOrEmpty(clean))
+        {
+            list.Add(new NLStreamAudioSourceOption(
+                clean,
+                clean + StreamSavedFallbackTag14,
+                "Dispositivo guardado"));
+            return list.Count - 1;
+        }
+
+        return list.Count > 0 ? 0 : -1;
+    }
+
+    private void StreamAudioToggle14_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_syncingStreamAudio14) return;
+        UpdateAudioControlsState14();
+        UpdateStreamingPreview14();
+    }
+
+    private void StreamAudioOutputSelector14_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingStreamAudio14) return;
+        if (StreamAudioOutputSelector14?.SelectedItem is NLStreamAudioSourceOption opt)
+            _streamSelectedAudioDevice14 = opt.DeviceId;
+        UpdateAudioControlsState14();
+        UpdateStreamingPreview14();
+    }
+
+    private void StreamAudioInputSelector14_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingStreamAudio14) return;
+        if (StreamAudioInputSelector14?.SelectedItem is NLStreamAudioSourceOption opt)
+            _streamSelectedMicDevice14 = opt.DeviceId;
+        UpdateAudioControlsState14();
+        UpdateStreamingPreview14();
+    }
+
+    private string SelectedAudioOutputDevice14() =>
+        (StreamAudioOutputSelector14?.SelectedItem as NLStreamAudioSourceOption)?.DeviceId
+        ?? _streamSelectedAudioDevice14;
+
+    private string SelectedAudioInputDevice14() =>
+        (StreamAudioInputSelector14?.SelectedItem as NLStreamAudioSourceOption)?.DeviceId
+        ?? _streamSelectedMicDevice14;
+
+    private void UpdateAudioControlsState14()
+    {
+        bool sysOn = StreamAudioEnabled14?.IsChecked == true;
+        bool micOn = StreamMicEnabled14?.IsChecked == true;
+
+        if (StreamAudioOutputSelector14 is not null)
+            StreamAudioOutputSelector14.IsEnabled = sysOn;
+        if (StreamAudioInputSelector14 is not null)
+            StreamAudioInputSelector14.IsEnabled = micOn;
+
+        if (StreamAudioSourceHint14 is null) return;
+        string outLabel = (StreamAudioOutputSelector14?.SelectedItem as NLStreamAudioSourceOption)?.Label ?? "Audio del sistema";
+        string inLabel = (StreamAudioInputSelector14?.SelectedItem as NLStreamAudioSourceOption)?.Label ?? "Micrófono";
+        StreamAudioSourceHint14.Text = (sysOn, micOn) switch
+        {
+            (true, true) => $"Se transmitirá y grabará: {outLabel} + {inLabel}.",
+            (true, false) => $"Audio activo: {outLabel}.",
+            (false, true) => $"Audio activo (solo micrófono): {inLabel}.",
+            _ => "Audio desactivado (solo video). Activa al menos una fuente para enviar sonido en transmisión."
+        };
+    }
+
+    private string CurrentStreamAudioSummary14()
+    {
+        bool sysOn = StreamAudioEnabled14?.IsChecked == true;
+        bool micOn = StreamMicEnabled14?.IsChecked == true;
+        string txAudio = (sysOn, micOn) switch
+        {
+            (true, true) => "Audio TX: Salida + Mic",
+            (true, false) => "Audio TX: Activo",
+            (false, true) => "Audio TX: Micrófono",
+            _ => "Audio TX: Desactivado"
+        };
+        return _streamPreviewMuted14 ? txAudio + " · Monitor silenciado" : txAudio;
     }
 
     private void RefreshStreamProfiles14(IReadOnlyList<NLStreamProfile> profiles, string activeProfileName)
@@ -386,13 +597,23 @@ public partial class NLUIWindowMain
         }
     }
 
-    private void StreamRefreshSourcesButton14_Click(object sender, RoutedEventArgs e) =>
-        RefreshDiscoveredVideoSources14(announce: true);
+    private async void StreamRefreshSourcesButton14_Click(object sender, RoutedEventArgs e) =>
+        await RefreshDiscoveredVideoSourcesAsync14(announce: true);
 
-    private void RefreshDiscoveredVideoSources14(bool announce)
+    private async Task RefreshDiscoveredVideoSourcesAsync14(bool announce)
     {
         bool veActive = _visionEngineVE?.StatusVE.VideoStreaming == true;
-        _streamDiscoveredSources14 = NLStreamingService.DiscoverVideoSources(veActive, veActive ? "Señal activa" : null);
+        IReadOnlyList<NLStreamVideoSourceOption> discovered;
+        try
+        {
+            discovered = await NLStreamingService.DiscoverVideoSourcesAsync(veActive, veActive ? "Señal activa" : null);
+        }
+        catch
+        {
+            return;
+        }
+        if (_closing) return;
+        _streamDiscoveredSources14 = discovered;
         PopulateVideoSourceControls14();
         if (announce)
         {
@@ -819,10 +1040,10 @@ public partial class NLUIWindowMain
                 ? $"Grabando MKV · {sourceSummary}"
                 : $"Fuente seleccionada: {sourceSummary}";
         StreamPreviewSub14.Text = live
-            ? $"FPS: {StreamMonitorFps14.Text} · Bitrate: {StreamMonitorBitrate14.Text} · {(_streamPreviewMuted14 ? "Audio silenciado" : "Audio monitoreado")}"
+            ? $"FPS: {StreamMonitorFps14.Text} · Bitrate: {StreamMonitorBitrate14.Text} · {CurrentStreamAudioSummary14()}"
             : rec
-                ? $"Grabación Matroska en curso desde {sourceSummary}."
-                : $"Inicia LIVE o REC MKV para transmitir o grabar desde {sourceSummary}.";
+                ? $"Grabación Matroska en curso desde {sourceSummary} · {CurrentStreamAudioSummary14()}"
+                : $"Inicia LIVE o REC MKV para transmitir o grabar desde {sourceSummary} · {CurrentStreamAudioSummary14()}";
         StreamPreviewMeta14.Text = $"Fuente: {sourceSummary} · {aspect} · {(StreamModeSelector14.SelectedIndex == 1 ? "OBS WebSocket" : "RTMP directo")} · {_streamPreviewMode14}";
     }
 
@@ -844,18 +1065,32 @@ public partial class NLUIWindowMain
                 string saved = await veRecorder.StopAsync();
                 ShowTopMessage14("REC: grabación guardada en " + Path.GetFileName(saved));
             }
-            else if (SelectedVideoSource14() == NLStreamVideoSource.VisionEngine)
-            {
-                if (_visionEngineVE?.RuntimeVE?.RecordingVE is not { } rec)
-                    throw new InvalidOperationException("Inicia VisionEngine (VER PANTALLA) antes de grabar la señal del teléfono.");
-                TryAutoSaveStreamingSettings14(ReadStreamingSettings14());
-                rec.Start();
-                ShowTopMessage14("REC: grabando VisionEngine en MKV.");
-            }
             else
             {
                 NLStreamSettings recSettings = ReadStreamingSettings14();
                 TryAutoSaveStreamingSettings14(recSettings);
+
+                if (recSettings.VideoSource == NLStreamVideoSource.VisionEngine)
+                {
+                    bool wantsPcOrMicAudio = recSettings.MicrophoneEnabled ||
+                        (recSettings.AudioEnabled &&
+                         !string.IsNullOrWhiteSpace(recSettings.AudioDevice) &&
+                         !string.Equals(recSettings.AudioDevice, NLStreamingService.VisionEngineAudioDevice, StringComparison.OrdinalIgnoreCase));
+                    bool wantsNoAudio = !recSettings.AudioEnabled && !recSettings.MicrophoneEnabled;
+
+                    if (!wantsPcOrMicAudio &&
+                        !wantsNoAudio &&
+                        string.IsNullOrWhiteSpace(recSettings.RecordingDirectory) &&
+                        _visionEngineVE?.RuntimeVE?.RecordingVE is { CanRecord: true } rec)
+                    {
+                        rec.Start();
+                        ShowTopMessage14("REC: grabando VisionEngine en MKV.");
+                        return;
+                    }
+
+                    await EnsureWindowsVisionFrameReadyAsync();
+                }
+
                 if (recSettings.VideoSource == NLStreamVideoSource.Camera)
                     StopDevicePreviewProcess14();
                 string dir = !string.IsNullOrWhiteSpace(recSettings.RecordingDirectory)
@@ -890,7 +1125,8 @@ public partial class NLUIWindowMain
     private void StreamPreviewMute14_Click(object sender, RoutedEventArgs e)
     {
         _streamPreviewMuted14 = !_streamPreviewMuted14;
-        StreamPreviewMute14.Content = _streamPreviewMuted14 ? "Mute" : "Audio ON";
+        _visionEngineVE?.RuntimeVE?.AudioVE?.SetMutedVE(_streamPreviewMuted14);
+        StreamPreviewMute14.Content = _streamPreviewMuted14 ? "Monitor Mute" : "Audio ON";
         UpdateStreamingPreview14();
     }
 
@@ -1001,7 +1237,11 @@ public partial class NLUIWindowMain
             Fps = ParsePositive14(StreamFps14.Text, baseline.Fps),
             ObsHost = string.IsNullOrWhiteSpace(StreamObsHost14.Text) ? "127.0.0.1" : StreamObsHost14.Text.Trim(),
             ObsPort = ParsePositive14(StreamObsPort14.Text, baseline.ObsPort),
-            ObsPassword = StreamObsPassword14.Password
+            ObsPassword = StreamObsPassword14.Password,
+            AudioEnabled = StreamAudioEnabled14?.IsChecked == true,
+            AudioDevice = SelectedAudioOutputDevice14(),
+            MicrophoneEnabled = StreamMicEnabled14?.IsChecked == true,
+            MicrophoneDevice = SelectedAudioInputDevice14()
         };
     }
 

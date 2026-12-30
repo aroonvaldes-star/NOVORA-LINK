@@ -293,7 +293,7 @@ public sealed partial class NLAndroidUIActivity : Activity
         wordmark.SetImageResource(Resource.Drawable.novora_brand);
         wordmark.SetScaleType(ImageView.ScaleType.FitStart);
         wordmark.SetAdjustViewBounds(true);
-        wordmark.SetColorFilter(Color.White);
+        wordmark.SetColorFilter(Color.ParseColor(Palette.Text));
         row.AddView(wordmark, new LinearLayout.LayoutParams(0, Dp(34), 1));
         var themePill = new Button(this);
         themePill.SetAllCaps(false);
@@ -515,7 +515,7 @@ public sealed partial class NLAndroidUIActivity : Activity
 
         WelcomeHeader(_motorsStage, true);
         _motorConnection = WelcomeText(_motorsStage, "●  Conectado a NOVORA-PC", 14, false);
-        _motorConnection.SetTextColor(Color.ParseColor("#0AB94A"));
+        _motorConnection.SetTextColor(Color.ParseColor(Palette.Success));
         _motorVideo = WelcomeMotorCard(_motorsStage, Resource.Drawable.link_engine_vision, "VisionEngine", ToggleVideoEngineAsync);
         _motorLink = WelcomeMotorCard(_motorsStage, Resource.Drawable.link_engine_network, "LinkEngine", ToggleLinkEngineAsync);
         _motorExIn = WelcomeMotorCard(_motorsStage, Resource.Drawable.link_engine_exin, "Experience Input Engine", ToggleExInEngineAsync);
@@ -2692,10 +2692,10 @@ public sealed partial class NLAndroidUIActivity : Activity
         foreach (var header in _headerStates)
         {
             header.Text = $"●  USB {(usb ? "ON" : "OFF")}  ·  {active}/3 Engines activos";
-            header.SetTextColor(Color.ParseColor(usb ? "#55D98A" : "#FF5C65"));
+            header.SetTextColor(Color.ParseColor(usb ? Palette.Success : Palette.Error));
         }
         _usbState.Text = usb ? "Detectado" : "No detectado";
-        _usbState.SetTextColor(Color.ParseColor(usb ? "#55D98A" : "#FF5C65"));
+        _usbState.SetTextColor(Color.ParseColor(usb ? Palette.Success : Palette.Error));
         _phoneAudioState.Text = snapshot?.Media?.AudioIncluded == true ? "Incluido" : "No incluido";
         _phoneAudioState.SetTextColor(Color.ParseColor(snapshot?.Media?.AudioIncluded == true ? Palette.Success : Palette.Muted));
         bool hasAudioRoute = snapshot?.VideoRunning == true && !string.IsNullOrWhiteSpace(snapshot.ActiveAudioOutput);
@@ -2879,10 +2879,10 @@ public sealed partial class NLAndroidUIActivity : Activity
         if (string.Equals(state, "Error", StringComparison.OrdinalIgnoreCase)) return "Error";
         return fallback;
     }
-    private static void SetState(TextView view, string value)
+    private void SetState(TextView view, string value)
     {
         view.Text = value;
-        string color = value is "Activo" or "Detectado" or "USB listo" or "Conectado" ? "#55D98A" : value == "Degradado" ? "#E9A23B" : "#FF5C65";
+        string color = value is "Activo" or "Detectado" or "USB listo" or "Conectado" ? Palette.Success : value == "Degradado" ? Palette.Warning : Palette.Error;
         view.SetTextColor(Color.ParseColor(color));
     }
     private void Populate(Spinner spinner, NLControlOption[] options, string selected, ref NLControlOption[] stored)

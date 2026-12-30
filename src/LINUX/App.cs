@@ -19,27 +19,34 @@ public sealed class App : Application
 
     public override async void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        try
         {
-            desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
-            try
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                await StartupWindow.PlayIntroAsync();
-            }
-            catch
-            {
-                // Si el reproductor no está disponible en el entorno, continuar a MainWindow.
+                desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+                try
+                {
+                    await StartupWindow.PlayIntroAsync();
+                }
+                catch
+                {
+                    // Si el reproductor no está disponible en el entorno, continuar a MainWindow.
+                }
+
+                var window = new MainWindow();
+                desktop.MainWindow = window;
+                desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
+                window.Show();
+                // Only the real application connects automatically; UI tests build windows without it.
+                VisionEngine.LinuxVisionAcceleration.WarmUpDefaultBackend();
+                window.StartAutomaticConnection();
             }
 
-            var window = new MainWindow();
-            desktop.MainWindow = window;
-            desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
-            window.Show();
-            // Only the real application connects automatically; UI tests build windows without it.
-            VisionEngine.LinuxVisionAcceleration.WarmUpDefaultBackend();
-            window.StartAutomaticConnection();
+            base.OnFrameworkInitializationCompleted();
         }
-
-        base.OnFrameworkInitializationCompleted();
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[App] OnFrameworkInitializationCompleted error: {ex}");
+        }
     }
 }

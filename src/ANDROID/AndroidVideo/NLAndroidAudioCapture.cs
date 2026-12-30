@@ -73,7 +73,11 @@ public sealed class NLAndroidAudioCapture : IAsyncDisposable
         _record = recordBuilder.Build()
             ?? throw new InvalidOperationException("Android no creó la captura de audio.");
         if (_record.State != State.Initialized)
+        {
+            try { _record.Release(); } catch { }
+            try { _record.Dispose(); } catch { }
             throw new InvalidOperationException("La captura de audio Android no quedó inicializada.");
+        }
     }
 
     public Task Completion => _run;

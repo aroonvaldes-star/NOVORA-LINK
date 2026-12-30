@@ -65,6 +65,6 @@
     <MakeDir Directories="$(OutDir)Tools/LinkEngine" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)/LinkRelay/target/release/novora-linkengine-relay"
           DestinationFolder="$(OutDir)Tools/LinkEngine" />
-    <Exec Command="chmod 755 &quot;$(OutDir)Tools/LinkEngine/novora-linkengine-relay&quot;" />
+    <Exec Condition="'$(OS)' != 'Windows_NT'" Command="chmod 755 &quot;$(OutDir)Tools/LinkEngine/novora-linkengine-relay&quot;" />
   </Target>
 </Project>

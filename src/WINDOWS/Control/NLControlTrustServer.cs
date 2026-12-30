@@ -351,7 +351,10 @@ public sealed class NLControlTrustServer : IAsyncDisposable
             catch (Exception ex) when (ex is IOException or AuthenticationException or InvalidDataException or
                 OperationCanceledException or SocketException or ObjectDisposedException or
                 System.Net.WebSockets.WebSocketException or System.Text.Json.JsonException or ChannelClosedException) { }
-            catch { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[NLControlTrustServer] Unexpected relay loop exception: {ex}");
+            }
             finally
             {
                 if (peerJoined && _peers is not null)

@@ -537,15 +537,15 @@ public sealed class NLUIExInDynamicCalibrationView : FrameworkElement
                     Get("BorderBrush", Color.FromRgb(53, 66, 84)), Get("PanelBrush2", Color.FromRgb(20, 27, 38)),
                     Get("PanelBrush", Color.FromRgb(25, 34, 47)), originalAccent,
                     new SolidColorBrush(Color.FromArgb(72, 13, 142, 157)),
-                    Get("WarningBrush", Color.FromRgb(245, 158, 11)));
+                    Get("OrangeBrush", Color.FromRgb(245, 158, 11)));
             }
 
             Brush accent = new SolidColorBrush(Color.FromRgb(52, 85, 250));
             return new(Get("TextBrush", Colors.White), Get("MutedBrush", Color.FromRgb(144, 157, 174)),
-                new SolidColorBrush(Color.FromRgb(114, 126, 148)), new SolidColorBrush(Color.FromRgb(24, 33, 52)),
-                new SolidColorBrush(Color.FromRgb(42, 52, 71)), accent,
+                Get("BorderBrush", Color.FromRgb(114, 126, 148)), Get("PanelBrush2", Color.FromRgb(24, 33, 52)),
+                Get("PanelBrush", Color.FromRgb(42, 52, 71)), accent,
                 new SolidColorBrush(Color.FromArgb(72, 52, 85, 250)),
-                Get("WarningBrush", Color.FromRgb(245, 158, 11)));
+                Get("OrangeBrush", Color.FromRgb(245, 158, 11)));
         }
     }
 }

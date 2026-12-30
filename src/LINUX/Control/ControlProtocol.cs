@@ -35,6 +35,10 @@ internal sealed record ControlEngines(
     long VideoAuthorizationRequestId = 0,
     bool ExInCanStart = false);
 internal sealed record ControlVideoChanges(string Profile,string Bitrate,string Resolution,string Fps,string Audio,string Monitor,string PresentationMode = "Window");
+internal sealed record ControlAcceleration(string Requested, string Selected, string Active,
+    bool Confirmed, string Evidence, string? FallbackReason = null);
+internal sealed record ControlAppUpdate(string PackageId, long VersionCode, string VersionName,
+    string Sha256, string ReleaseUrl, long Size);
 internal sealed record ControlMedia(bool CanCapture, bool CanRecord, bool Recording, string Message, bool Starting = false, bool AudioIncluded = false);
 internal sealed record ControlSnapshot(
     long Revision,
@@ -51,7 +55,9 @@ internal sealed record ControlSnapshot(
     ControlEngines? Engines = null,
     ControlVideoSettings? VideoSettings = null, ControlMedia? Media = null, bool FileSharing = false, object? Capabilities = null,
     NOVORA.Linux.ExIn.LinuxControlExIn? ExIn = null,
-    int PendingPcFiles = 0);
+    int PendingPcFiles = 0,
+    ControlAcceleration? Acceleration = null,
+    ControlAppUpdate? AppUpdate = null);
 internal sealed record ControlRequest(
     int Version,
     long Id,

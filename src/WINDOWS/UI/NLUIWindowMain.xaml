@@ -1291,9 +1291,9 @@
                                 <StackPanel>
                                     <TextBlock Text="PERFIL" Style="{StaticResource NvEyebrowStyle}"/>
                                     <TextBlock Text="Mapeo de paletas" Style="{StaticResource NvSectionTitleStyle}" Margin="0,6,0,6"/>
-                                    <Border Background="#2A2210" BorderBrush="#D97706" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,0,8">
+                                    <Border Background="{DynamicResource PanelBrush2}" BorderBrush="#D97706" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,0,8">
                                         <TextBlock Text="⚠ Controles exclusivos del Xbox Elite Series 2 (paletas traseras P1–P4). Usa el perfil sin asignar del mando (sin LEDs de perfil) para aplicar cambios al instante."
-                                                   Foreground="#FCD34D" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                   Foreground="{DynamicResource TextBrush}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     </Border>
                                     <TextBlock x:Name="ExInPaddleSupportText14" Text="Asignación P1–P4 por mando."
                                                Style="{StaticResource NvCaptionStyle}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
@@ -1464,7 +1464,7 @@
 
                             <Border Style="{StaticResource NvCardStyle}" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="FUENTE DE VIDEO" Style="{StaticResource NvEyebrowStyle}"/>
+                                    <TextBlock Text="VIDEO Y AUDIO" Style="{StaticResource NvEyebrowStyle}"/>
                                     <TextBlock Text="Selección de fuente (LIVE / REC)" Style="{StaticResource NvSectionTitleStyle}" Margin="0,2,0,8"/>
                                     <ComboBox x:Name="StreamVideoSourceSelector14" SelectedIndex="0" SelectionChanged="StreamVideoSourceSelector14_SelectionChanged" Margin="0,0,0,8">
                                         <ComboBoxItem Content="VisionEngine (Teléfono Android)"/>
@@ -1488,6 +1488,37 @@
                                         <TextBox x:Name="StreamVideoSourceInput14" Margin="0,4,0,0" TextChanged="StreamVideoSourceInput14_TextChanged"/>
                                     </StackPanel>
                                     <TextBlock x:Name="StreamVideoSourceHint14" Text="Inicia VER PANTALLA en VisionEngine para transmitir o grabar la señal del teléfono."
+                                               Style="{StaticResource NvCaptionStyle}" TextWrapping="Wrap"/>
+
+                                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12,0,10"/>
+
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="AUDIO EN TRANSMISIÓN Y GRABACIÓN" Style="{StaticResource NvEyebrowStyle}" VerticalAlignment="Center"/>
+                                        <Button x:Name="StreamRefreshAudioButton14" Grid.Column="1" Content="↻ Detectar audio" Click="StreamRefreshAudioButton14_Click"
+                                                Style="{StaticResource NvFlatButtonStyle}" Padding="10,3" Height="28" MinWidth="0"/>
+                                    </Grid>
+                                    <CheckBox x:Name="StreamAudioEnabled14" Style="{StaticResource NvSwitchStyle}"
+                                              Content="Audio del sistema / teléfono (salida)"
+                                              IsChecked="True"
+                                              Checked="StreamAudioToggle14_Changed" Unchecked="StreamAudioToggle14_Changed"
+                                              Margin="0,2,0,6"/>
+                                    <ComboBox x:Name="StreamAudioOutputSelector14"
+                                              SelectionChanged="StreamAudioOutputSelector14_SelectionChanged"
+                                              Margin="0,0,0,8"/>
+                                    <CheckBox x:Name="StreamMicEnabled14" Style="{StaticResource NvSwitchStyle}"
+                                              Content="Micrófono (entrada)"
+                                              IsChecked="False"
+                                              Checked="StreamAudioToggle14_Changed" Unchecked="StreamAudioToggle14_Changed"
+                                              Margin="0,2,0,6"/>
+                                    <ComboBox x:Name="StreamAudioInputSelector14"
+                                              SelectionChanged="StreamAudioInputSelector14_SelectionChanged"
+                                              IsEnabled="False"
+                                              Margin="0,0,0,8"/>
+                                    <TextBlock x:Name="StreamAudioSourceHint14" Text="Audio activo: Automático (Teléfono en VisionEngine / Audio del PC)."
                                                Style="{StaticResource NvCaptionStyle}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
@@ -1708,6 +1739,14 @@
                                 <Border x:Name="AndroidDownloadQrFrame14" Visibility="Collapsed" Background="White" Padding="10" HorizontalAlignment="Left" Margin="0,6,0,0">
                                     <Image x:Name="AndroidDownloadQrImage14" Width="200" Height="200" Stretch="Uniform" AutomationProperties.Name="QR de descarga privada de LINK Control" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                                 </Border>
+                                <TextBlock x:Name="SettingsAndroidTrustTitle14" Text="Teléfonos autorizados" Style="{StaticResource NvSectionTitleStyle}" Margin="0,14,0,0"/>
+                                <TextBlock Text="Gestiona o revoca la confianza guardada para conexiones USB y LAN." Style="{StaticResource NvCaptionStyle}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                <Button x:Name="ManageAndroidTrustButton14"
+                                        Content="Gestionar confianza"
+                                        Click="ManageAndroidTrust_Click"
+                                        Style="{StaticResource NvFlatButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        ToolTip="Ver y revocar teléfonos Android autorizados"/>
                             </StackPanel>
                         </Border>
 

@@ -228,19 +228,27 @@ internal sealed class LinuxControlHost : IAsyncDisposable, IAutoConnectTarget
         }
         catch
         {
-            if (_lanServer is not null)
-            {
-                _lanServer.StatusChanged -= OnStatusChanged;
-                _lanServer.InvitationChanged -= OnInvitationChanged;
-                _lanServer.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            }
-            if (linkEngine is not null)
-                linkEngine.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            if (_discovery is not null)
-                _discovery.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            LinuxControlServer? failedServer = _lanServer;
+            LinuxLanLinkEngine? failedLinkEngine = linkEngine;
+            LinuxLanDiscovery? failedDiscovery = _discovery;
             _lanServer = null;
             _lanLinkEngine = null;
             _discovery = null;
+            if (failedServer is not null)
+            {
+                failedServer.StatusChanged -= OnStatusChanged;
+                failedServer.InvitationChanged -= OnInvitationChanged;
+                failedServer.VisionSettingsChanged -= ApplyRemoteVisionSettings;
+            }
+            _ = Task.Run(async () =>
+            {
+                if (failedDiscovery is not null)
+                    try { await failedDiscovery.DisposeAsync().ConfigureAwait(false); } catch { }
+                if (failedLinkEngine is not null)
+                    try { await failedLinkEngine.DisposeAsync().ConfigureAwait(false); } catch { }
+                if (failedServer is not null)
+                    try { await failedServer.DisposeAsync().ConfigureAwait(false); } catch { }
+            });
             throw;
         }
     }
@@ -365,6 +373,7 @@ internal sealed class LinuxControlHost : IAsyncDisposable, IAutoConnectTarget
                 finally
                 {
                     server.StatusChanged -= OnStatusChanged;
+                    server.VisionSettingsChanged -= ApplyRemoteVisionSettings;
                     await server.DisposeAsync();
                 }
             }
@@ -399,6 +408,7 @@ internal sealed class LinuxControlHost : IAsyncDisposable, IAutoConnectTarget
                 if (server is not null)
                 {
                     server.StatusChanged -= OnStatusChanged;
+                    server.VisionSettingsChanged -= ApplyRemoteVisionSettings;
                     await server.DisposeAsync();
                 }
             }
@@ -442,6 +452,7 @@ internal sealed class LinuxControlHost : IAsyncDisposable, IAutoConnectTarget
                 {
                     server.StatusChanged -= OnStatusChanged;
                     server.InvitationChanged -= OnInvitationChanged;
+                    server.VisionSettingsChanged -= ApplyRemoteVisionSettings;
                     await server.DisposeAsync();
                 }
             }
@@ -511,6 +522,7 @@ internal sealed class LinuxControlHost : IAsyncDisposable, IAutoConnectTarget
                     if (usbServer is not null)
                     {
                         usbServer.StatusChanged -= OnStatusChanged;
+                        usbServer.VisionSettingsChanged -= ApplyRemoteVisionSettings;
                         await usbServer.DisposeAsync();
                     }
                 }
@@ -537,6 +549,7 @@ internal sealed class LinuxControlHost : IAsyncDisposable, IAutoConnectTarget
                             {
                                 lanServer.StatusChanged -= OnStatusChanged;
                                 lanServer.InvitationChanged -= OnInvitationChanged;
+                                lanServer.VisionSettingsChanged -= ApplyRemoteVisionSettings;
                                 await lanServer.DisposeAsync();
                             }
                         }

@@ -34,9 +34,9 @@ internal sealed class NLAndroidLowLatencyLock
                 wifi?.Acquire();
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Sin el lock el túnel sigue funcionando; solo pierde la mejora de latencia.
+            Android.Util.Log.Warn("NLAndroidLowLatencyLock", $"No se pudo adquirir WifiLock de baja latencia: {ex.Message}");
         }
 
         try
@@ -48,9 +48,9 @@ internal sealed class NLAndroidLowLatencyLock
                 cpu?.Acquire();
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Igual que el Wi-Fi: si falla, el túnel no se detiene.
+            Android.Util.Log.Warn("NLAndroidLowLatencyLock", $"No se pudo adquirir PowerManager WakeLock: {ex.Message}");
         }
 
         return new NLAndroidLowLatencyLock(wifi, cpu);
@@ -58,9 +58,9 @@ internal sealed class NLAndroidLowLatencyLock
 
     public void Release()
     {
-        try { if (_wifi is { IsHeld: true }) _wifi.Release(); } catch { }
-        try { if (_cpu is { IsHeld: true }) _cpu.Release(); } catch { }
-        try { _wifi?.Dispose(); } catch { }
-        try { _cpu?.Dispose(); } catch { }
+        try { if (_wifi is { IsHeld: true }) _wifi.Release(); } catch (Exception ex) { Android.Util.Log.Warn("NLAndroidLowLatencyLock", $"Error al liberar WifiLock: {ex.Message}"); }
+        try { if (_cpu is { IsHeld: true }) _cpu.Release(); } catch (Exception ex) { Android.Util.Log.Warn("NLAndroidLowLatencyLock", $"Error al liberar WakeLock: {ex.Message}"); }
+        try { _wifi?.Dispose(); } catch (Exception ex) { Android.Util.Log.Warn("NLAndroidLowLatencyLock", $"Error al disponer WifiLock: {ex.Message}"); }
+        try { _cpu?.Dispose(); } catch (Exception ex) { Android.Util.Log.Warn("NLAndroidLowLatencyLock", $"Error al disponer WakeLock: {ex.Message}"); }
     }
 }

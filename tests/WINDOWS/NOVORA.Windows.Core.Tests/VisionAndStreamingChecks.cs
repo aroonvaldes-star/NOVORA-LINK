@@ -1072,5 +1072,298 @@ internal static class VisionAndStreamingChecks
                     Directory.Delete(tempDir, recursive: true);
             }
         });
+
+        runner.Add("Streaming", "Windows managed audio builds s16le loopback/VisionEngine args, mixes dual audio, and preserves dshow compatibility", () =>
+        {
+            string veAutoAudio = NLStreamingService.BuildFfmpegArgumentsForPlatform(new NLStreamSettings
+            {
+                VideoSource = NLStreamVideoSource.VisionEngine,
+                RtmpUrl = "rtmp://live.example.com/app",
+                RtmpKey = "secret",
+                AudioEnabled = true,
+                AudioDevice = ""
+            }, isWindows: true, isMacOs: false);
+            Assert.Contains("-f s16le", veAutoAudio);
+            Assert.Contains("-ar 48000 -ac 2", veAutoAudio);
+            Assert.Contains("-i visionengine://audio", veAutoAudio);
+            Assert.Contains("-c:a aac", veAutoAudio);
+            Assert.Contains("-af aresample=async=1:first_pts=0", veAutoAudio);
+
+            string desktopWasapiPlusMic = NLStreamingService.BuildFfmpegArgumentsForPlatform(new NLStreamSettings
+            {
+                VideoSource = NLStreamVideoSource.Desktop,
+                VideoSourceInput = "desktop",
+                RtmpUrl = "rtmp://live.example.com/app",
+                RtmpKey = "secret",
+                AudioEnabled = true,
+                AudioDevice = "",
+                MicrophoneEnabled = true,
+                MicrophoneDevice = ""
+            }, isWindows: true, isMacOs: false);
+            Assert.Contains("-i wasapi://loopback/default", desktopWasapiPlusMic);
+            Assert.Contains("-i wasapi://capture/default", desktopWasapiPlusMic);
+            Assert.Contains("amix=inputs=2", desktopWasapiPlusMic);
+            Assert.Contains("-c:a aac", desktopWasapiPlusMic);
+
+            string legacyDshow = NLStreamingService.BuildFfmpegArgumentsForPlatform(new NLStreamSettings
+            {
+                VideoSource = NLStreamVideoSource.Desktop,
+                VideoSourceInput = "desktop",
+                RtmpUrl = "rtmp://live.example.com/app",
+                RtmpKey = "secret",
+                AudioEnabled = true,
+                AudioDevice = "Microphone (USB Audio)"
+            }, isWindows: true, isMacOs: false);
+            Assert.Contains("-f dshow", legacyDshow);
+            Assert.Contains("-i \"audio=Microphone (USB Audio)\"", legacyDshow);
+        });
+
+        runner.AddAsync("Streaming", "RawAudioLoopbackFeed streams continuous 48 kHz stereo PCM16LE over loopback with silence fill", async () =>
+        {
+            byte[] tone = new byte[3840];
+            for (int i = 0; i < tone.Length; i += 4)
+            {
+                short sample = (short)(Math.Sin(i * 0.05) * 16000);
+                tone[i] = (byte)(sample & 0xFF);
+                tone[i + 1] = (byte)((sample >> 8) & 0xFF);
+                tone[i + 2] = tone[i];
+                tone[i + 3] = tone[i + 1];
+            }
+
+            var session = new StubAudioSession(tone);
+            using var feed = new NLStreamingService.RawAudioLoopbackFeed(session);
+            var uri = new Uri(feed.LocalFfmpegUrl);
+            using var client = new TcpClient();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await client.ConnectAsync(IPAddress.Loopback, uri.Port, cts.Token).ConfigureAwait(false);
+            using NetworkStream stream = client.GetStream();
+
+            byte[] received = new byte[3840 * 2];
+            await stream.ReadExactlyAsync(received, cts.Token).ConfigureAwait(false);
+
+            bool hasNonZero = false;
+            for (int i = 0; i < 3840; i++)
+            {
+                if (received[i] != 0)
+                {
+                    hasNonZero = true;
+                    break;
+                }
+            }
+            Assert.True(hasNonZero, "First PCM chunk must contain real audio samples pushed by the audio session.");
+
+            // Second chunk after session stops pushing must cleanly zero-fill silence instead of stalling.
+            bool secondIsSilent = true;
+            for (int i = 3840; i < received.Length; i++)
+            {
+                if (received[i] != 0)
+                {
+                    secondIsSilent = false;
+                    break;
+                }
+            }
+            Assert.True(secondIsSilent, "Idle PCM chunk must emit silence to prevent RTMP/FLV muxer stalls.");
+        });
+
+        runner.Add("Streaming", "NLStreamSettingsStore tracks AudioConfigured for legacy Windows audio migration", () =>
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "novora-stream-audiocfg-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(tempDir, "streaming.json");
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                File.WriteAllText(path, """{ "AudioEnabled": false, "AudioDevice": "" }""");
+                var store = new NLStreamSettingsStore(path);
+                NLStreamSettingsCatalog legacy = store.LoadCatalog();
+                Assert.False(legacy.AudioConfigured);
+                Assert.False(legacy.Active.AudioEnabled);
+
+                store.Save(new NLStreamSettings { AudioEnabled = false });
+                NLStreamSettingsCatalog afterExplicitSave = store.LoadCatalog();
+                Assert.True(afterExplicitSave.AudioConfigured);
+                Assert.False(afterExplicitSave.Active.AudioEnabled);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, recursive: true);
+            }
+        });
+
+        runner.AddAsync("Streaming", "End-to-end FFmpeg muxes audible AAC stereo audio alongside VisionEngine rawvideo (single and dual audio)", async () =>
+        {
+            if (!IsToolAvailable("ffmpeg") || !IsToolAvailable("ffprobe"))
+                return;
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "novora-e2e-audio-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                await using var svc = new NLStreamingService();
+                var statuses = new List<string>();
+                svc.StatusChanged += m => { lock (statuses) statuses.Add(m); };
+                byte[] frame = new byte[320 * 240 * 4];
+                for (int i = 0; i < frame.Length; i += 4)
+                {
+                    frame[i] = 40;
+                    frame[i + 1] = 110;
+                    frame[i + 2] = 210;
+                    frame[i + 3] = 255;
+                }
+                long seqGen = 0;
+                svc.SetVisionEngineFrameProvider((ref long seq, ref byte[]? buf, out int w, out int h, out bool updated) =>
+                {
+                    w = 320;
+                    h = 240;
+                    buf ??= new byte[frame.Length];
+                    Buffer.BlockCopy(frame, 0, buf, 0, frame.Length);
+                    seq = Interlocked.Increment(ref seqGen);
+                    updated = true;
+                    return true;
+                });
+                svc.SetAudioSessionFactory((_, _, isMic) => new ContinuousToneAudioSession(isMic ? 880.0 : 440.0));
+
+                // 1) Single audio track (VisionEngine/System audio)
+                var single = new NLStreamSettings
+                {
+                    VideoSource = NLStreamVideoSource.VisionEngine,
+                    Fps = 25,
+                    BitrateKbps = 1000,
+                    AudioEnabled = true,
+                    AudioDevice = "",
+                    MicrophoneEnabled = false
+                };
+                string mkvSingle = await svc.StartRecordingAsync(single, tempDir).ConfigureAwait(false);
+                await Task.Delay(1800).ConfigureAwait(false);
+                await svc.StopRecordingAsync().ConfigureAwait(false);
+
+                VerifyRecordedAudioTrack(mkvSingle, "single", statuses);
+
+                // 2) Dual audio tracks (System/Phone + Microphone mixed via amix)
+                var dual = single with
+                {
+                    MicrophoneEnabled = true,
+                    MicrophoneDevice = ""
+                };
+                string mkvDual = await svc.StartRecordingAsync(dual, tempDir).ConfigureAwait(false);
+                await Task.Delay(1800).ConfigureAwait(false);
+                await svc.StopRecordingAsync().ConfigureAwait(false);
+
+                VerifyRecordedAudioTrack(mkvDual, "dual", statuses);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    try { Directory.Delete(tempDir, recursive: true); } catch { }
+                }
+            }
+        });
+    }
+
+    private static bool IsToolAvailable(string tool)
+    {
+        try
+        {
+            using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(tool, "-version")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            });
+            if (proc is null) return false;
+            return proc.WaitForExit(3000) && proc.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void VerifyRecordedAudioTrack(string mediaPath, string label, List<string> statuses)
+    {
+        string log;
+        lock (statuses) log = string.Join(" | ", statuses);
+        Assert.True(File.Exists(mediaPath), $"[{label}] Recorded file must exist: {mediaPath}. Statuses: {log}");
+        Assert.True(new FileInfo(mediaPath).Length > 1024, $"[{label}] Recorded file must not be empty. Statuses: {log}");
+
+        string probe = RunProcessCapture("ffprobe",
+            ["-v", "error", "-show_entries", "stream=codec_type,codec_name,sample_rate,channels,start_time", "-of", "default=noprint_wrappers=1", mediaPath]);
+        Assert.Contains("codec_type=video", probe);
+        Assert.Contains("codec_type=audio", probe);
+        Assert.Contains("codec_name=aac", probe);
+        Assert.Contains("sample_rate=48000", probe);
+        Assert.Contains("channels=2", probe);
+
+        // Verify audio start_time is near 0 (no Unix-epoch wallclock offset mismatch).
+        foreach (string line in probe.Split('\n'))
+        {
+            string trimmed = line.Trim();
+            if (trimmed.StartsWith("start_time=", StringComparison.Ordinal) &&
+                double.TryParse(trimmed["start_time=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double startSec))
+            {
+                Assert.True(Math.Abs(startSec) < 10.0, $"Stream start_time must stay aligned near 0s, got {startSec}s.");
+            }
+        }
+
+        string vol = RunProcessCapture("ffmpeg",
+            ["-hide_banner", "-i", mediaPath, "-af", "volumedetect", "-f", "null", "-"]);
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(
+            vol, @"mean_volume:\s*(?<db>-?\d+(?:\.\d+)?)\s*dB", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        Assert.True(m.Success, "volumedetect must report mean_volume for the encoded audio stream. Output: " + vol);
+        double meanDb = double.Parse(m.Groups["db"].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(meanDb > -40.0, $"Encoded audio must be audible (not silence), got mean_volume={meanDb} dB.");
+    }
+
+    private static string RunProcessCapture(string fileName, string[] args)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(fileName)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        foreach (string a in args) psi.ArgumentList.Add(a);
+        using System.Diagnostics.Process proc = System.Diagnostics.Process.Start(psi)
+            ?? throw new InvalidOperationException("Failed to start " + fileName);
+        Task<string> stdout = proc.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = proc.StandardError.ReadToEndAsync();
+        proc.WaitForExit(10000);
+        return stdout.GetAwaiter().GetResult() + "\n" + stderr.GetAwaiter().GetResult();
+    }
+
+    private sealed class StubAudioSession(byte[] initialChunk) : INLStreamAudioSession
+    {
+        public void Start(NLStreamAudioChunkHandler onPcm16Le) => onPcm16Le(initialChunk);
+        public void Dispose() { }
+    }
+
+    private sealed class ContinuousToneAudioSession(double freqHz) : INLStreamAudioSession
+    {
+        private Timer? _timer;
+        private long _sampleIndex;
+
+        public void Start(NLStreamAudioChunkHandler onPcm16Le)
+        {
+            _timer = new Timer(_ =>
+            {
+                byte[] buf = new byte[3840];
+                for (int i = 0; i < 960; i++)
+                {
+                    double t = (_sampleIndex++) / 48000.0;
+                    short s = (short)(Math.Sin(2.0 * Math.PI * freqHz * t) * 14000);
+                    int off = i * 4;
+                    buf[off] = (byte)(s & 0xFF);
+                    buf[off + 1] = (byte)((s >> 8) & 0xFF);
+                    buf[off + 2] = buf[off];
+                    buf[off + 3] = buf[off + 1];
+                }
+                onPcm16Le(buf);
+            }, null, 0, 20);
+        }
+
+        public void Dispose() => _timer?.Dispose();
     }
 }

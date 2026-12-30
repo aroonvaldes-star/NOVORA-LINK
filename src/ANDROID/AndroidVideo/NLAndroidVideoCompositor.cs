@@ -277,7 +277,7 @@ internal sealed class NLAndroidVideoCompositor : Java.Lang.Object,
             return;
         _disposed = true;
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _handler?.Post(() =>
+        bool posted = _handler?.Post(() =>
         {
             try
             {
@@ -298,10 +298,11 @@ internal sealed class NLAndroidVideoCompositor : Java.Lang.Object,
                 completion.TrySetResult();
             }
             catch (Exception ex) { completion.TrySetException(ex); }
-        });
-        await completion.Task;
+        }) == true;
+        if (posted)
+            await completion.Task.ConfigureAwait(false);
         _thread.QuitSafely();
-        _thread.Join();
+        await Task.Run(() => _thread.Join(2000)).ConfigureAwait(false);
         _handler?.Dispose();
         _thread.Dispose();
     }

@@ -24,7 +24,7 @@ internal static class NLAndroidStorageNovoraFolder
         tree = Uri.Parse(stored)!;
         Uri selected = tree;
         return IsValidTreeUri(selected) && context.ContentResolver!.PersistedUriPermissions.Any(permission =>
-            permission.Uri == selected &&
+            string.Equals(permission.Uri?.ToString(), selected.ToString(), StringComparison.Ordinal) &&
             permission.IsReadPermission &&
             permission.IsWritePermission);
     }

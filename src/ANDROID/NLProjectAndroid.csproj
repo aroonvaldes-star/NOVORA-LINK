@@ -7,8 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>NOVORA.AndroidApp</RootNamespace>
     <ApplicationId>com.linkcontrol.novora</ApplicationId>
-    <ApplicationVersion>139</ApplicationVersion>
-    <ApplicationDisplayVersion>1.4.139</ApplicationDisplayVersion>
+    <ApplicationVersion>140</ApplicationVersion>
+    <ApplicationDisplayVersion>1.4.140</ApplicationDisplayVersion>
     <ApplicationTitle>LINK Control</ApplicationTitle>
     <AndroidManifest>Properties\NLPropertiesAndroidManifest.xml</AndroidManifest>
     <AndroidPackageFormats>apk</AndroidPackageFormats>

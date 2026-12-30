@@ -85,19 +85,28 @@ internal sealed class LinuxDisplayWakeWatcher : IDisposable
             _thread.Join(TimeSpan.FromSeconds(2));
     }
 
-    private static int WaylandDisplayFd(IntPtr display)
+    private static readonly Lazy<WlDisplayGetFd?> CachedWlDisplayGetFd = new(() =>
+        TryResolveExport<WlDisplayGetFd>("libwayland-client.so.0", "wl_display_get_fd"));
+    private static readonly Lazy<XConnectionNumber?> CachedXConnectionNumber = new(() =>
+        TryResolveExport<XConnectionNumber>("libX11.so.6", "XConnectionNumber"));
+
+    private static TDelegate? TryResolveExport<TDelegate>(string libraryName, string exportName) where TDelegate : Delegate
     {
-        IntPtr lib = NativeLibrary.Load("libwayland-client.so.0");
-        var get = Marshal.GetDelegateForFunctionPointer<WlDisplayGetFd>(NativeLibrary.GetExport(lib, "wl_display_get_fd"));
-        return get(display);
+        if (!NativeLibrary.TryLoad(libraryName, out IntPtr lib))
+            return null;
+        if (!NativeLibrary.TryGetExport(lib, exportName, out IntPtr export))
+        {
+            NativeLibrary.Free(lib);
+            return null;
+        }
+        return Marshal.GetDelegateForFunctionPointer<TDelegate>(export);
     }
 
-    private static int X11ConnectionNumber(IntPtr display)
-    {
-        IntPtr lib = NativeLibrary.Load("libX11.so.6");
-        var get = Marshal.GetDelegateForFunctionPointer<XConnectionNumber>(NativeLibrary.GetExport(lib, "XConnectionNumber"));
-        return get(display);
-    }
+    private static int WaylandDisplayFd(IntPtr display) =>
+        CachedWlDisplayGetFd.Value is { } get ? get(display) : -1;
+
+    private static int X11ConnectionNumber(IntPtr display) =>
+        CachedXConnectionNumber.Value is { } get ? get(display) : -1;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PollFd

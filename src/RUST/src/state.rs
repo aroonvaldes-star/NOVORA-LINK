@@ -77,6 +77,7 @@ pub struct AppState {
     pub lan_pairing_shared: Arc<Mutex<(String, String, i64)>>,
     pub usb_pairing_shared: Arc<Mutex<(String, String, i64)>>,
     pub control_push_tx: watch::Sender<ControlPushState>,
+    pub last_control_revision: i64,
     pub lan_shutdown: Option<watch::Sender<bool>>,
     pub usb_shutdown: Option<watch::Sender<bool>>,
     pub usb_bootstrapped_serial: Option<String>,
@@ -185,6 +186,7 @@ impl AppState {
             lan_pairing_shared: Arc::new(Mutex::new(("------".to_string(), String::new(), 0))),
             usb_pairing_shared: Arc::new(Mutex::new(("------".to_string(), String::new(), 0))),
             control_push_tx,
+            last_control_revision: 1,
             lan_shutdown: None,
             usb_shutdown: None,
             usb_bootstrapped_serial: None,
@@ -380,7 +382,7 @@ impl AppState {
         let tx = self.event_tx.clone();
         let tx_err = self.event_tx.clone();
         let pairing_for_srv = self.lan_pairing_shared.clone();
-        let push_rx = self.control_push_tx.subscribe();
+        let push_tx = self.control_push_tx.clone();
         let bridge = self.vision_bridge.clone();
         let l_bridge = self.link_bridge.clone();
         self.rt.spawn(async move {
@@ -393,7 +395,7 @@ impl AppState {
                 CONTROL_LAN_PORT,
                 "LAN".to_string(),
                 pairing_for_srv,
-                push_rx,
+                push_tx,
                 bridge,
                 l_bridge,
                 shut_rx,
@@ -451,7 +453,7 @@ impl AppState {
         let tx_err = self.event_tx.clone();
         let id_srv = identity.clone();
         let pairing_srv = self.usb_pairing_shared.clone();
-        let push_rx = self.control_push_tx.subscribe();
+        let push_tx = self.control_push_tx.clone();
         let bridge = self.vision_bridge.clone();
         let l_bridge = self.link_bridge.clone();
         self.rt.spawn(async move {
@@ -464,7 +466,7 @@ impl AppState {
                 CONTROL_USB_PORT,
                 "USB".to_string(),
                 pairing_srv,
-                push_rx,
+                push_tx,
                 bridge,
                 l_bridge,
                 shut_rx,
@@ -517,11 +519,20 @@ impl AppState {
         self.set_status("Código de enlace LAN renovado (válido 10 minutos).", StatusKind::Info);
     }
 
-    pub fn push_vision_settings_to_control(&self, request_video: Option<bool>) {
+    pub fn push_vision_settings_to_control(&mut self, request_video: Option<bool>) {
         let mut next = self.control_push_tx.borrow().clone();
         next.revision += 1;
         next.bitrate = self.vision.settings.bitrate.clone();
-        next.profile = self.vision.settings.profile.clone();
+        next.profile = match self.vision.settings.profile.as_str() {
+            "Automático" => "Automatic",
+            "Competitivo" => "Competitive",
+            "Balanceado" => "Balanced",
+            "Calidad" => "Quality",
+            "Fluidez" => "Smooth",
+            "Software" => "Software",
+            other => other,
+        }
+        .to_string();
         next.max_size = self.vision.settings.resolution as i32;
         next.fps = self.vision.settings.fps as i32;
         next.audio_enabled = self.vision.settings.audio_output != "Silenciado";
@@ -533,6 +544,7 @@ impl AppState {
                 next.video_request_id += 1;
             }
         }
+        self.last_control_revision = next.revision;
         let _ = self.control_push_tx.send(next);
     }
 
@@ -766,11 +778,25 @@ impl AppState {
         match self.integration.read_system_clipboard_text() {
             Ok(text) => {
                 if self.vision_bridge.is_active() {
-                    for chunk in text.as_bytes().chunks(4096) {
-                        if let Ok(s) = std::str::from_utf8(chunk) {
-                            self.vision_bridge
-                                .send_input(&crate::vision_engine::VisionInputCommand::text(s.to_string()));
+                    let mut start = 0;
+                    while start < text.len() {
+                        let mut end = (start + 4096).min(text.len());
+                        while end > start && !text.is_char_boundary(end) {
+                            end -= 1;
                         }
+                        if end == start {
+                            end = text[start..]
+                                .char_indices()
+                                .nth(1)
+                                .map(|(i, _)| start + i)
+                                .unwrap_or(text.len());
+                        }
+                        self.vision_bridge.send_input(
+                            &crate::vision_engine::VisionInputCommand::text(
+                                text[start..end].to_string(),
+                            ),
+                        );
+                        start = end;
                     }
                     self.set_status(self.integration.last_clipboard_status.clone(), StatusKind::Success);
                 } else {
@@ -839,6 +865,28 @@ impl AppState {
                 }
                 AppEvent::AndroidMetrics(Err(_)) => {}
                 AppEvent::ControlEvent { message, peer } => {
+                    let remote_state = self.control_push_tx.borrow().clone();
+                    if remote_state.revision > self.last_control_revision {
+                        self.last_control_revision = remote_state.revision;
+                        self.vision.settings.bitrate = remote_state.bitrate;
+                        self.vision.settings.profile = match remote_state.profile.as_str() {
+                            "Automatic" => "Automático",
+                            "Competitive" => "Competitivo",
+                            "Balanced" => "Balanceado",
+                            "Quality" => "Calidad",
+                            "Smooth" => "Fluidez",
+                            "Software" => "Software",
+                            other => other,
+                        }
+                        .to_string();
+                        self.vision.settings.resolution = remote_state.max_size.max(1) as u32;
+                        self.vision.settings.fps = remote_state.fps.max(1) as u32;
+                        self.vision.settings.audio_output = if remote_state.audio_enabled {
+                            "Audio en PC".to_string()
+                        } else {
+                            "Silenciado".to_string()
+                        };
+                    }
                     self.control_status.last_message = message.clone();
                     if let Some(p) = peer {
                         self.control_status.connected_peer = Some(p);
@@ -895,8 +943,6 @@ impl AppState {
                 AppEvent::NovoraPullDone(res) => match res {
                     Ok((count, bytes, names)) => {
                         if count > 0 {
-                            self.integration.received_count = count;
-                            self.integration.received_bytes = bytes;
                             if let Some(first) = names.first() {
                                 self.integration.record_transfer(
                                     first.clone(),
@@ -906,6 +952,8 @@ impl AppState {
                                     "Sincronizado",
                                 );
                             }
+                            self.integration.received_count = count;
+                            self.integration.received_bytes = bytes;
                         }
                         self.set_status(
                             format!(
@@ -956,7 +1004,7 @@ impl AppState {
 
         // 4. Sync real VisionEngine decoded metrics (never simulated)
         let vm = self.vision_bridge.snapshot_metrics();
-        if vm.connected || vm.frames_decoded > 0 {
+        if self.vision_bridge.is_active() && (vm.connected || vm.frames_decoded > 0) {
             self.vision.running = true;
             self.vision_window_open = true;
             self.vision.state_label = "En vivo".to_string();

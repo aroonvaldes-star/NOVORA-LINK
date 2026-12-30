@@ -45,7 +45,7 @@ fn main() -> eframe::Result<()> {
         .with_title("NOVORA-LINK 1.4")
         .with_decorations(false)
         .with_inner_size([frame_w.max(1080.0), frame_h.max(660.0)])
-        .with_min_inner_size([920.0, 580.0]);
+        .with_min_inner_size([840.0, 580.0]);
 
     if let Some(icon) = load_window_icon() {
         viewport = viewport.with_icon(icon);

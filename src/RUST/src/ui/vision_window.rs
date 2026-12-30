@@ -1,7 +1,7 @@
 use crate::platform::recordings_dir;
 use crate::state::{AppState, StatusKind};
 use crate::theme::ThemePalette;
-use crate::vision_engine::{DecodedFrame, VisionInputCommand};
+use crate::vision_engine::VisionInputCommand;
 use egui::{
     Align2, Color32, ColorImage, CornerRadius, Event, FontId, Key, Pos2, Rect, RichText, Sense,
     Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2, ViewportBuilder, ViewportId,
@@ -28,27 +28,34 @@ impl Default for VisionLiveTexture {
 impl VisionLiveTexture {
     /// Uploads the newest decoded RGBA frame from VisionLiveBridge onto the GPU texture.
     pub fn sync_from_bridge(&mut self, ctx: &egui::Context, app: &AppState) -> Option<(u32, u32)> {
-        let maybe_frame: Option<DecodedFrame> = app
-            .vision_bridge
-            .latest_frame
-            .lock()
-            .ok()
-            .and_then(|g| g.clone());
+        let (dims, maybe_upload) = {
+            let guard = app.vision_bridge.latest_frame.lock().ok()?;
+            let frame = guard.as_ref()?;
+            let dims = (frame.width, frame.height);
+            if frame.seq == self.last_seq {
+                return Some(dims);
+            }
+            let upload = if frame.rgba.len() == (frame.width * frame.height * 4) as usize {
+                let ci = ColorImage::from_rgba_unmultiplied(
+                    [frame.width as usize, frame.height as usize],
+                    &frame.rgba,
+                );
+                Some((frame.seq, ci))
+            } else {
+                None
+            };
+            (dims, upload)
+        };
 
-        let frame = maybe_frame?;
-        if frame.seq != self.last_seq && frame.rgba.len() == (frame.width * frame.height * 4) as usize {
-            let ci = ColorImage::from_rgba_unmultiplied(
-                [frame.width as usize, frame.height as usize],
-                &frame.rgba,
-            );
+        if let Some((seq, ci)) = maybe_upload {
             if let Some(ref mut tex) = self.handle {
                 tex.set(ci, TextureOptions::LINEAR);
             } else {
                 self.handle = Some(ctx.load_texture("ve_live_screen", ci, TextureOptions::LINEAR));
             }
-            self.last_seq = frame.seq;
+            self.last_seq = seq;
         }
-        Some((frame.width, frame.height))
+        Some(dims)
     }
 
     pub fn save_screenshot(&self, app: &AppState) -> Result<String, String> {

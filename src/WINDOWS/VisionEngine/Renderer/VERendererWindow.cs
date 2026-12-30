@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using WpfBrushes = System.Windows.Media.Brushes;
 using WpfButton = System.Windows.Controls.Button;
+using WpfButtonBase = System.Windows.Controls.Primitives.ButtonBase;
 using WpfColor = System.Windows.Media.Color;
 using WpfControl = System.Windows.Controls.Control;
 using WpfCursors = System.Windows.Input.Cursors;
@@ -829,7 +830,7 @@ public sealed class VERendererWindow : System.Windows.Window
 
         Trigger pressedTrigger = new()
         {
-            Property = ButtonBase.IsPressedProperty,
+            Property = WpfButtonBase.IsPressedProperty,
             Value = true
         };
         pressedTrigger.Setters.Add(

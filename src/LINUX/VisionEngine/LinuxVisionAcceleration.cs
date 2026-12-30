@@ -47,7 +47,7 @@ internal static class LinuxVisionAcceleration
     {
         var result = new List<LinuxAccelerationBackend>();
         foreach (string backend in SupportedBackends)
-            result.Add(await ProbeBackendAsync(backend, token));
+            result.Add(await ProbeBackendAsync(backend, token).ConfigureAwait(false));
         return result;
     }
 
@@ -118,7 +118,7 @@ internal static class LinuxVisionAcceleration
         if (!SupportedBackends.Contains(backend))
             return new(backend, false, "Backend desconocido.");
 
-        await Gate.WaitAsync(token);
+        await Gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             if (Cache.TryGetValue(backend, out LinuxAccelerationBackend? found))
@@ -127,7 +127,7 @@ internal static class LinuxVisionAcceleration
             string path = Path.Combine(Path.GetTempPath(), "novora-ve-probe-" + Guid.NewGuid().ToString("N") + ".h264");
             try
             {
-                await File.WriteAllBytesAsync(path, Convert.FromBase64String(Sample), token);
+                await File.WriteAllBytesAsync(path, Convert.FromBase64String(Sample), token).ConfigureAwait(false);
 
                 var failures = new List<string>();
                 foreach (string? device in GetDeviceCandidates(backend))
@@ -135,7 +135,7 @@ internal static class LinuxVisionAcceleration
                     LinuxAccelerationBackend result;
                     try
                     {
-                        result = await ProbeDeviceAsync(backend, device, path, token);
+                        result = await ProbeDeviceAsync(backend, device, path, token).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (!token.IsCancellationRequested)
                     {
@@ -229,18 +229,18 @@ internal static class LinuxVisionAcceleration
         Task<string> error = process.StandardError.ReadToEndAsync();
         try
         {
-            await process.WaitForExitAsync(timeout.Token);
-            await copy;
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            await copy.ConfigureAwait(false);
         }
         catch
         {
             if (!process.HasExited)
                 process.Kill(true);
-            await process.WaitForExitAsync();
+            await process.WaitForExitAsync().ConfigureAwait(false);
             throw;
         }
 
-        string diagnostic = (await error).Trim();
+        string diagnostic = (await error.ConfigureAwait(false)).Trim();
         bool available = process.ExitCode == 0 && output.Length == 64 * 64 * 4;
         string detail = available
             ? $"Decodificación H.264 Baseline y descarga RGBA comprobadas{(device is null ? "" : $" ({DescribeDevice(device)})")}."
