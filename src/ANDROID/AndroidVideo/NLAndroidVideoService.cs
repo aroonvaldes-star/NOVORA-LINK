@@ -17,7 +17,7 @@ using Resource = NOVORA.AndroidApp.Resource;
 namespace NOVORA.AndroidVideo;
 
 [Service(Name = "com.linkcontrol.novora.VideoService", Exported = false,
-    ForegroundServiceType = ForegroundService.TypeMediaProjection)]
+    ForegroundServiceType = ForegroundService.TypeMediaProjection | ForegroundService.TypeMicrophone)]
 public sealed class NLAndroidVideoService : Service
 {
     private const string ChannelId = "novora_video";
@@ -101,7 +101,9 @@ public sealed class NLAndroidVideoService : Service
             Android.Util.Log.Warn("NOVORA-VE", "Motivo de parada: intent StopAction recibido.");
             CancelExpectedReconfiguration();
             StartService(new Intent(this, typeof(NLAndroidServiceControl)).SetAction(NLAndroidServiceControl.StopVideoAction));
-            _ = StopVideoAsync();
+            TryCancel(_lifetime);
+            if (_run.IsCompleted)
+                _ = StopVideoAsync();
             return StartCommandResult.NotSticky;
         }
         if (intent?.Action == ReconfigureAction)
@@ -113,15 +115,24 @@ public sealed class NLAndroidVideoService : Service
                 _reconfigurations.Writer.TryWrite(parsed);
             return StartCommandResult.NotSticky;
         }
-        StartForeground(NotificationId, BuildNotification());
-        if (!_run.IsCompleted) return StartCommandResult.NotSticky;
         string? offerJson = intent?.GetStringExtra(OfferExtra);
+        var offer = string.IsNullOrWhiteSpace(offerJson)
+            ? null : JsonSerializer.Deserialize<NLControlVideoSourceOffer>(offerJson);
+        try
+        {
+            StartForegroundForOffer(offer);
+        }
+        catch (Java.Lang.SecurityException ex)
+        {
+            Android.Util.Log.Warn("NOVORA-VE", $"No se pudo iniciar el servicio en primer plano (token MediaProjection expirado o revocado): {ex.Message}");
+            StopSelf(startId);
+            return StartCommandResult.NotSticky;
+        }
+        if (!_run.IsCompleted) return StartCommandResult.NotSticky;
 #pragma warning disable CS0618, CA1422
         var projectionData = intent?.GetParcelableExtra(ProjectionExtra) as Intent;
 #pragma warning restore CS0618, CA1422
         int result = intent?.GetIntExtra(ResultExtra, (int)Result.Canceled) ?? (int)Result.Canceled;
-        var offer = string.IsNullOrWhiteSpace(offerJson)
-            ? null : JsonSerializer.Deserialize<NLControlVideoSourceOffer>(offerJson);
         if (offer is null || projectionData is null || result != (int)Result.Ok)
         {
             StopSelf(startId);
@@ -130,6 +141,23 @@ public sealed class NLAndroidVideoService : Service
         _lifetime = new CancellationTokenSource();
         _run = RunAsync((Result)result, projectionData, offer, _lifetime);
         return StartCommandResult.NotSticky;
+    }
+
+    private void StartForegroundForOffer(NLControlVideoSourceOffer? offer)
+    {
+        Notification notification = BuildNotification();
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            ForegroundService serviceTypes = ForegroundService.TypeMediaProjection;
+            if (offer is { AudioEnabled: true, AudioSource: NLControlAudioSource.Microphone } &&
+                CheckSelfPermission(Android.Manifest.Permission.RecordAudio) == Permission.Granted)
+            {
+                serviceTypes |= ForegroundService.TypeMicrophone;
+            }
+            StartForeground(NotificationId, notification, serviceTypes);
+            return;
+        }
+        StartForeground(NotificationId, notification);
     }
 
     private async Task RunAsync(Result result, Intent projectionData, NLControlVideoSourceOffer offer,

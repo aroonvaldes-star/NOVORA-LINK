@@ -16,7 +16,7 @@ using System.Threading.Channels;
 namespace NOVORA.AndroidService;
 
 [Service(Name = "com.linkcontrol.novora.VeLanCaptureService", Exported = false,
-    ForegroundServiceType = ForegroundService.TypeMediaProjection)]
+    ForegroundServiceType = ForegroundService.TypeMediaProjection | ForegroundService.TypeMicrophone)]
 internal sealed class NLAndroidServiceVeLanCapture : Service
 {
     internal const string StartAction = "com.linkcontrol.novora.VE_LAN_START";
@@ -123,7 +123,8 @@ internal sealed class NLAndroidServiceVeLanCapture : Service
         {
             TryCancel(_lifetime);
             TryCancel(Volatile.Read(ref _queuedLifetime));
-            _ = StopRemoteAndCaptureAsync();
+            if (_run.IsCompleted)
+                _ = StopRemoteAndCaptureAsync();
             return StartCommandResult.NotSticky;
         }
         if (intent?.Action == ReconfigureAction)
@@ -140,14 +141,24 @@ internal sealed class NLAndroidServiceVeLanCapture : Service
 
         // startForegroundService exige StartForeground en cada inicio; salir antes hacía que
         // Android cerrara la app cuando el usuario reintentaba mientras la captura previa cerraba.
-        StartForeground(NotificationId, BuildNotification());
         string? offerJson = intent.GetStringExtra(OfferExtra);
+        NLControlVeLanOffer? offer = string.IsNullOrWhiteSpace(offerJson)
+            ? null : JsonSerializer.Deserialize<NLControlVeLanOffer>(offerJson);
+        try
+        {
+            StartForegroundForOffer(offer);
+        }
+        catch (Java.Lang.SecurityException ex)
+        {
+            Android.Util.Log.Warn("NOVORA-VE-LAN", $"No se pudo iniciar el servicio en primer plano (token MediaProjection expirado o revocado): {ex.Message}");
+            if (_run.IsCompleted)
+                _ = StopRemoteAndCaptureAsync();
+            return StartCommandResult.NotSticky;
+        }
 #pragma warning disable CS0618, CA1422
         var projectionData = intent.GetParcelableExtra(ProjectionExtra) as Intent;
 #pragma warning restore CS0618, CA1422
         int result = intent.GetIntExtra(ResultExtra, (int)Result.Canceled);
-        NLControlVeLanOffer? offer = string.IsNullOrWhiteSpace(offerJson)
-            ? null : JsonSerializer.Deserialize<NLControlVeLanOffer>(offerJson);
         if (offer is null || projectionData is null || result != (int)Result.Ok)
         {
             _ = StopRemoteAndCaptureAsync();
@@ -189,10 +200,37 @@ internal sealed class NLAndroidServiceVeLanCapture : Service
                 if (waiting == 0) await StopRemoteAndCaptureAsync().ConfigureAwait(false);
                 return;
             }
-            StartForeground(NotificationId, BuildNotification());
+            try
+            {
+                StartForegroundForOffer(offer);
+            }
+            catch (Java.Lang.SecurityException ex)
+            {
+                Android.Util.Log.Warn("NOVORA-VE-LAN", $"No se pudo reiniciar el servicio en primer plano (token MediaProjection expirado o revocado): {ex.Message}");
+                lifetime.Dispose();
+                if (waiting == 0) await StopRemoteAndCaptureAsync().ConfigureAwait(false);
+                return;
+            }
         }
         _lifetime = lifetime;
         await RunAsync(result, projectionData, offer, lifetime).ConfigureAwait(false);
+    }
+
+    private void StartForegroundForOffer(NLControlVeLanOffer? offer)
+    {
+        Notification notification = BuildNotification();
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            ForegroundService serviceTypes = ForegroundService.TypeMediaProjection;
+            if (offer is { Audio: not null, AudioSource: NLControlAudioSource.Microphone } &&
+                CheckSelfPermission(Android.Manifest.Permission.RecordAudio) == Permission.Granted)
+            {
+                serviceTypes |= ForegroundService.TypeMicrophone;
+            }
+            StartForeground(NotificationId, notification, serviceTypes);
+            return;
+        }
+        StartForeground(NotificationId, notification);
     }
 
     private async Task RunAsync(
@@ -309,9 +347,8 @@ internal sealed class NLAndroidServiceVeLanCapture : Service
 
             NLAndroidVideoEncoder encoder = _encoder
                 ?? throw new InvalidOperationException("El codificador VE LAN no se inicializó.");
-            await using IAsyncEnumerator<NLAndroidVideoPacket> packets = encoder.Packets
-                .ReadAllAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
-            Task<bool> packetReady = packets.MoveNextAsync().AsTask();
+            ChannelReader<NLAndroidVideoPacket> packetReader = encoder.Packets;
+            Task<bool> packetReady = packetReader.WaitToReadAsync(cancellationToken).AsTask();
             Task<bool> displayChanged = _displayChanges.Reader.WaitToReadAsync(cancellationToken).AsTask();
             Task<NLControlVeLanOffer> reconfigured = _reconfigurations.Reader.ReadAsync(cancellationToken).AsTask();
             Task audioFailure = audioCompletion ?? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
@@ -356,7 +393,11 @@ internal sealed class NLAndroidServiceVeLanCapture : Service
                 }
                 if (!await packetReady.ConfigureAwait(false))
                     throw new EndOfStreamException("El codificador Android cerró el video.");
-                NLAndroidVideoPacket packet = packets.Current;
+                if (!packetReader.TryRead(out NLAndroidVideoPacket? packet))
+                {
+                    packetReady = packetReader.WaitToReadAsync(cancellationToken).AsTask();
+                    continue;
+                }
                 try
                 {
                     encoder.PacketDequeued(packet);
@@ -366,7 +407,7 @@ internal sealed class NLAndroidServiceVeLanCapture : Service
                         // session before that configuration reaches the receiver.
                         if (!packet.Configuration && !packet.KeyFrame)
                         {
-                            packetReady = packets.MoveNextAsync().AsTask();
+                            packetReady = packetReader.WaitToReadAsync(cancellationToken).AsTask();
                             continue;
                         }
                         await writer.WriteSessionUpdateAsync(pendingSession, cancellationToken)
@@ -386,7 +427,7 @@ internal sealed class NLAndroidServiceVeLanCapture : Service
                         cancellationToken).ConfigureAwait(false);
                     encoder.Telemetry.RecordWrite(packet.Length, packet.Length + VEProtocolConstants.PacketHeaderSizeVE,
                         TimeProvider.System.GetElapsedTime(writeStarted));
-                    packetReady = packets.MoveNextAsync().AsTask();
+                    packetReady = packetReader.WaitToReadAsync(cancellationToken).AsTask();
                 }
                 finally
                 {

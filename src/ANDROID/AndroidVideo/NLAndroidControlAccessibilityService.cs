@@ -31,6 +31,7 @@ public sealed class NLAndroidControlAccessibilityService : AccessibilityService
 
     public override void OnDestroy()
     {
+        ResetPointers();
         lock (Gate)
         {
             if (_current is not null && _current.TryGetTarget(out var service) && ReferenceEquals(service, this))
@@ -426,8 +427,12 @@ public sealed class NLAndroidControlAccessibilityService : AccessibilityService
             ?? throw new InvalidOperationException("Android no creó el gesto de NOVORA.");
         if (!DispatchGesture(gesture,
                 new GestureCallback(completion, disposeAfterDispatch ? stroke : null),
-                new Handler(Looper.MainLooper!)))
+                MainHandler))
+        {
+            if (disposeAfterDispatch)
+                stroke.Dispose();
             throw new InvalidOperationException("Android rechazó el gesto de NOVORA.");
+        }
     }
 
     private PointF Scale(NLControlInputCommand command)

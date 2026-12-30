@@ -11,10 +11,14 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+$isCorePs = $PSVersionTable.PSVersion.Major -ge 6
+$isLinuxHost = $isCorePs -and $IsLinux
+$isMacOSHost = $isCorePs -and $IsMacOS
+
 $ScriptBash = Join-Path $PSScriptRoot "build-android.sh"
-if ($IsLinux -or $IsMacOS) {
+if ($isLinuxHost -or $isMacOSHost) {
     & bash $ScriptBash --version $Version --output-dir $OutputDir
 } else {
     $AndroidProj = Join-Path $PSScriptRoot "..\..\src\ANDROID\NLProjectAndroid.csproj"
-    & dotnet build $AndroidProj -c Release -r android-arm64
+    & dotnet build $AndroidProj -c Release -r android-arm64 -p:AndroidBuildApplicationPackage=true
 }
