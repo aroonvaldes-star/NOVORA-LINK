@@ -49,27 +49,38 @@ EXTRA_OPTS=()
 if [[ -d "${TOOLCHAIN_DIR}/android-sdk" ]]; then
   echo "[Toolchain] Usando Android SDK local: ${TOOLCHAIN_DIR}/android-sdk"
   EXTRA_OPTS+=("-p:AndroidSdkDirectory=${TOOLCHAIN_DIR}/android-sdk")
+elif [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}" ]]; then
+  echo "[Toolchain] Usando ANDROID_HOME: ${ANDROID_HOME}"
+  EXTRA_OPTS+=("-p:AndroidSdkDirectory=${ANDROID_HOME}")
+elif [[ -n "${ANDROID_SDK_ROOT:-}" && -d "${ANDROID_SDK_ROOT}" ]]; then
+  echo "[Toolchain] Usando ANDROID_SDK_ROOT: ${ANDROID_SDK_ROOT}"
+  EXTRA_OPTS+=("-p:AndroidSdkDirectory=${ANDROID_SDK_ROOT}")
 fi
 if [[ -d "${TOOLCHAIN_DIR}/jdk" ]]; then
   echo "[Toolchain] Usando JDK local: ${TOOLCHAIN_DIR}/jdk"
   EXTRA_OPTS+=("-p:JavaSdkDirectory=${TOOLCHAIN_DIR}/jdk")
+elif [[ -n "${JAVA_HOME:-}" && -d "${JAVA_HOME}" ]]; then
+  echo "[Toolchain] Usando JAVA_HOME: ${JAVA_HOME}"
+  EXTRA_OPTS+=("-p:JavaSdkDirectory=${JAVA_HOME}")
 fi
 
-# Detectar versión si no se especificó
+# Detectar versión y versionCode si no se especificó
 if [[ -z "${VERSION}" ]]; then
   if grep -q "<ApplicationDisplayVersion>" "${ANDROID_DIR}/NLProjectAndroid.csproj"; then
     VERSION=$(grep -oPm1 "(?<=<ApplicationDisplayVersion>)[^<]+" "${ANDROID_DIR}/NLProjectAndroid.csproj")
   else
-    VERSION="1.4.128"
+    VERSION="1.4.140"
   fi
 fi
-echo "[Versión] LINK Control: ${VERSION}"
+VERSION_CODE=$(grep -oPm1 "(?<=<ApplicationVersion>)[^<]+" "${ANDROID_DIR}/NLProjectAndroid.csproj" || echo "140")
+echo "[Versión] LINK Control: ${VERSION} (versionCode ${VERSION_CODE})"
 
 # Compilar proyecto Android
 echo "[Build] Compilando APK en modo Release..."
 dotnet build "${ANDROID_DIR}/NLProjectAndroid.csproj" \
   -c Release \
   -r android-arm64 \
+  -p:AndroidBuildApplicationPackage=true \
   "${EXTRA_OPTS[@]}"
 
 # Ubicar APK generado
@@ -104,7 +115,7 @@ cat > "${DESCRIPTOR}" <<JSON
 {
   "SchemaVersion": 1,
   "PackageId": "com.linkcontrol.novora",
-  "VersionCode": 128,
+  "VersionCode": ${VERSION_CODE},
   "VersionName": "${VERSION}",
   "MinSdk": 30,
   "ControlProtocol": 1,
