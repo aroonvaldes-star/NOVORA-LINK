@@ -1,0 +1,9 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "novora-code",
+  "displayName": "NOVORA-CODE",
+  "version": "1.0.0",
+  "description": "Trabajo por 7 sectores y 5 roles para NOVORA-LINK, con bitácora compartida, bloqueos, handoffs y sector Rust.",
+  "repository": "https://github.com/aroonvaldes-star/NOVORA-LINK",
+  "license": "Apache-2.0"
+}

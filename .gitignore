@@ -188,3 +188,6 @@ src/NOVORA.Android.zip
 !Cargo.lock
 !Documentation/**
 !Tool/**
+
+# NOVORA-CODE
+.agents/builder-memory/.guard

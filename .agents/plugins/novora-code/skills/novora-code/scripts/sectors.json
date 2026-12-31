@@ -1,0 +1,9 @@
+{
+  "VE": {"nombre": "VisionEngine", "rutas": ["src/WINDOWS/VisionEngine", "src/WINDOWS/NVIDIA", "src/LINUX/VisionEngine", "src/ANDROID/AndroidVideo"]},
+  "ExIn": {"nombre": "ExInEngine", "rutas": ["src/WINDOWS/ExInEngine", "src/WINDOWS/Integration", "src/WINDOWS/Contracts/Input", "src/LINUX/ExInEngine"]},
+  "LE": {"nombre": "LinkEngine", "rutas": ["src/WINDOWS/LinkEngine", "src/LINUX/LinkEngine", "src/ANDROID/AndroidVpn", "src/RELAY/src"]},
+  "Funciones": {"nombre": "Funciones", "rutas": ["src/WINDOWS/Control", "src/WINDOWS/Service", "src/WINDOWS/Discovery", "src/WINDOWS/Network", "src/WINDOWS/Configuration", "src/WINDOWS/Model", "src/LINUX/Control", "src/LINUX/Files", "src/ANDROID/AndroidService", "src/ANDROID/AndroidStorage", "src/INSTALLER", "scripts"]},
+  "UXUI": {"nombre": "UX/UI", "rutas": ["src/WINDOWS/UI", "src/WINDOWS/ViewModel", "src/WINDOWS/Application", "src/LINUX/MainWindow*.cs", "src/LINUX/LinuxTheme.cs", "src/ANDROID/AndroidUI", "src/ANDROID/Resources"]},
+  "RECLIVE": {"nombre": "REC/LIVE", "rutas": ["src/WINDOWS/Streaming", "src/LINUX/Streaming", "src/WINDOWS/UI/NLUIWindowMainStreaming.cs", "src/LINUX/MainWindow.Streaming.cs", "src/ANDROID/AndroidVideo/NLAndroidAudioCapture.cs"]},
+  "Rust": {"nombre": "Rust", "rutas": ["src/RUST", "src/LINUX/LinkRelay", "src/WINDOWS/LinkEngine/Network/Native/NovoraRelay"]}
+}
